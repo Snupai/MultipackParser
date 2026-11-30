@@ -14,6 +14,8 @@
 #include <QApplication>
 #include <QDateTime>
 #include <QDir>
+#include <QFontDatabase>
+#include <QFontInfo>
 #include <QLibraryInfo>
 #include <QImage>
 #include <QLabel>
@@ -21,6 +23,8 @@
 #include <QListWidget>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QRegularExpression>
+#include <QSet>
 #include <QStackedWidget>
 #include <QTcpSocket>
 #include <QTemporaryDir>
@@ -43,6 +47,7 @@ class MainWindowIntegrationTest : public QObject
 private slots:
     void startAndStopServerFromUi();
     void themeIsAppliedToTheWindow();
+    void themeBringsItsTypefaceAndKeepsToItsTypeScale();
     void displayScaleFitsTheDesignToThePanel();
     void experimentalButtonIsReplacedByPlansTab();
     void planListFollowsDatabaseChanges();
@@ -200,6 +205,41 @@ void MainWindowIntegrationTest::themeIsAppliedToTheWindow()
         QVERIFY2(button->height() >= 48, name);
     }
     QVERIFY(f.find<QLineEdit>("EingabePallettenplan")->height() >= 48);
+}
+
+void MainWindowIntegrationTest::themeBringsItsTypefaceAndKeepsToItsTypeScale()
+{
+    namespace Theme = multipack::ui::Theme;
+    UiFixture f;
+    QVERIFY(f.start());
+
+    // The typeface is bundled: the look does not depend on the panel's fonts.
+    const QString family = QString::fromLatin1(Theme::FONT_FAMILY);
+    QVERIFY2(QFontDatabase::families().contains(family), qPrintable(QFontDatabase::families().join(", ")));
+    const QStringList styles = QFontDatabase::styles(family);
+    for (const char* style : {"Medium", "SemiBold", "Bold"}) {
+        QVERIFY2(styles.contains(QString::fromLatin1(style)), style);
+    }
+    for (const char* name : {"navBetrieb", "ButtonDatenSenden", "EingabePallettenplan", "label_GewichtInfo",
+                             "plannerFinalsList"}) {
+        auto* widget = f.find<QWidget>(name);
+        QVERIFY2(widget, name);
+        widget->ensurePolished();
+        QCOMPARE(QFontInfo(widget->font()).family(), family);
+    }
+
+    // Five sizes, in the stylesheet as in the code.
+    const QSet<int> scale{Theme::FONT_META, Theme::FONT_SECONDARY, Theme::FONT_TEXT, Theme::FONT_VALUE,
+                          Theme::FONT_ACTION};
+    QRegularExpressionMatchIterator sizes =
+        QRegularExpression(QStringLiteral("font-size:\\s*(\\d+)px")).globalMatch(Theme::styleSheet());
+    int rules = 0;
+    while (sizes.hasNext()) {
+        const int size = sizes.next().captured(1).toInt();
+        QVERIFY2(scale.contains(size), qPrintable(QStringLiteral("font-size %1px is not on the type scale").arg(size)));
+        ++rules;
+    }
+    QVERIFY(rules > 20);
 }
 
 void MainWindowIntegrationTest::displayScaleFitsTheDesignToThePanel()

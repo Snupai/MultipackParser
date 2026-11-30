@@ -31,16 +31,16 @@ PlanProposalDialog::PlanProposalDialog(const planner::Proposal& proposal,
     // Fonts and button sizes come from the HMI theme of the main window.
 
     auto* root = new QVBoxLayout(this);
-    root->setContentsMargins(20, 16, 20, 16);
-    root->setSpacing(10);
+    root->setContentsMargins(24, 20, 24, 20);
+    root->setSpacing(12);
 
     auto* title = new QLabel(
-        QStringLiteral("Neuer Plan vorgeschlagen: %1 - Übernehmen?").arg(proposal.name), this);
+        QStringLiteral("Neuer Plan vorgeschlagen: %1 – Übernehmen?").arg(proposal.name), this);
     title->setTextFormat(Qt::PlainText);
     title->setObjectName(QStringLiteral("proposalTitle"));
     title->setWordWrap(true);
-    title->setStyleSheet(QStringLiteral("font-size: 24px; font-weight: bold; color: %1;")
-                             .arg(QString::fromLatin1(Theme::PRIMARY)));
+    title->setStyleSheet(QStringLiteral("font-size: %1px; font-weight: bold; color: %2;")
+                             .arg(Theme::FONT_VALUE).arg(QString::fromLatin1(Theme::PRIMARY)));
     root->addWidget(title);
 
     auto* body = new QHBoxLayout();
@@ -48,21 +48,28 @@ PlanProposalDialog::PlanProposalDialog(const planner::Proposal& proposal,
 
     auto* details = new QFormLayout();
     details->setLabelAlignment(Qt::AlignRight);
+    details->setHorizontalSpacing(14);
+    details->setVerticalSpacing(8);
     auto addRow = [this, details](const QString& label, const QString& value) {
+        // Quiet label, strong value: the values are what the operator checks.
+        auto* nameLabel = new QLabel(label, this);
+        Theme::setRole(nameLabel, "muted");
         auto* valueLabel = new QLabel(value, this);
         valueLabel->setWordWrap(true);
-        details->addRow(label, valueLabel);
+        Theme::setRole(valueLabel, "value");
+        nameLabel->setBuddy(valueLabel);
+        details->addRow(nameLabel, valueLabel);
     };
     addRow(QStringLiteral("Vorgeschlagen von:"),
            proposal.proposedBy.isEmpty() ? QStringLiteral("-") : proposal.proposedBy);
     addRow(QStringLiteral("Zeitpunkt:"), proposal.createdAt.isValid()
                ? proposal.createdAt.toLocalTime().toString(QStringLiteral("dd.MM.yyyy HH:mm"))
                : QStringLiteral("-"));
-    addRow(QStringLiteral("Palette:"), QStringLiteral("%1 x %2 x %3 mm")
+    addRow(QStringLiteral("Palette:"), QStringLiteral("%1 × %2 × %3 mm")
                .arg(preview.paletteDimensions.length)
                .arg(preview.paletteDimensions.width)
                .arg(preview.paletteDimensions.height));
-    addRow(QStringLiteral("Paket:"), QStringLiteral("%1 x %2 x %3 mm")
+    addRow(QStringLiteral("Paket:"), QStringLiteral("%1 × %2 × %3 mm")
                .arg(preview.packageDimensions.length)
                .arg(preview.packageDimensions.width)
                .arg(preview.packageDimensions.height));
@@ -71,7 +78,7 @@ PlanProposalDialog::PlanProposalDialog(const planner::Proposal& proposal,
     // only the pick count of the first layer type.
     const VisualPalette visual = visualPaletteFromPaletteData(preview, proposal.name);
     addRow(QStringLiteral("Pakete:"), QString::number(visual.totalPackages));
-    addRow(QStringLiteral("Prüfsumme:"), proposal.sha256.left(12) + QStringLiteral("..."));
+    addRow(QStringLiteral("Prüfsumme:"), proposal.sha256.left(12) + QStringLiteral("…"));
 
     auto* detailsBox = new QWidget(this);
     detailsBox->setLayout(details);
@@ -87,7 +94,7 @@ PlanProposalDialog::PlanProposalDialog(const planner::Proposal& proposal,
     m_robotLabel = new QLabel(this);
     m_robotLabel->setObjectName(QStringLiteral("proposalRobotState"));
     m_robotLabel->setWordWrap(true);
-    m_robotLabel->setStyleSheet(QStringLiteral("color: %1; font-weight: bold;")
+    m_robotLabel->setStyleSheet(QStringLiteral("color: %1; font-weight: 600;")
                                     .arg(QString::fromLatin1(Theme::DANGER)));
     root->addWidget(m_robotLabel);
 

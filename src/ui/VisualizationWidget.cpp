@@ -4,6 +4,7 @@
  */
 
 #include "multipack/ui/VisualizationWidget.h"
+#include "multipack/ui/Theme.h"
 #include "multipack/database/DatabaseManager.h"
 #include "multipack/core/GlobalState.h"
 #include "multipack/system/FileOperations.h"
@@ -28,10 +29,18 @@ const QColor VisualizationWidget::COLOR_WHITE(255, 255, 255);    // Label face
 const QColor VisualizationWidget::COLOR_RED(244, 67, 54);        // Back face
 const QColor VisualizationWidget::COLOR_BLUE(33, 150, 243);      // Side faces
 const QColor VisualizationWidget::COLOR_PALLET(139, 90, 43);     // Pallet base
-const QColor VisualizationWidget::COLOR_EDGE(0, 0, 0);           // Edge color
+const QColor VisualizationWidget::COLOR_EDGE(20, 27, 39);        // Edge color (theme ink)
 
 // Helper: degrees to radians
 static constexpr double DEG2RAD = M_PI / 180.0;
+
+QFont VisualizationWidget::themeFont(int pixelSize, QFont::Weight weight) const
+{
+    QFont themed = font();
+    themed.setPixelSize(pixelSize);
+    themed.setWeight(weight);
+    return themed;
+}
 
 VisualizationWidget::VisualizationWidget(QWidget* parent)
     : QWidget(parent)
@@ -39,9 +48,9 @@ VisualizationWidget::VisualizationWidget(QWidget* parent)
     setMinimumSize(400, 300);
     setAutoFillBackground(true);
 
-    // Set background color
+    // The preview sits on a white panel and is part of it.
     QPalette pal = QWidget::palette();
-    pal.setColor(QPalette::Window, QColor(245, 245, 245));
+    pal.setColor(QPalette::Window, QColor(QString::fromLatin1(Theme::SURFACE)));
     QWidget::setPalette(pal);
 
     // Initialize view
@@ -229,8 +238,8 @@ void VisualizationWidget::paintEvent(QPaintEvent* event)
     bool hasDimensions = m_palette.length > 0 && m_palette.width > 0 &&
                          m_palette.packageHeight > 0 && m_palette.totalLayers > 0;
     if (!hasDimensions) {
-        painter.setPen(Qt::gray);
-        painter.setFont(QFont("Arial", 14));
+        painter.setPen(QColor(QString::fromLatin1(Theme::TEXT_MUTED)));
+        painter.setFont(themeFont(Theme::FONT_TEXT, QFont::Normal));
         painter.drawText(rect(), Qt::AlignCenter, tr("Keine Vorschau"));
         return;
     }
@@ -239,9 +248,9 @@ void VisualizationWidget::paintEvent(QPaintEvent* event)
     double maxDim = std::max({m_palette.length, m_palette.width,
                               static_cast<double>(m_palette.packageHeight * m_palette.totalLayers)});
     if (maxDim <= 0.0) {
-        painter.setPen(Qt::gray);
-        painter.setFont(QFont("Arial", 14));
-        painter.drawText(rect(), Qt::AlignCenter, tr("Invalid palette data"));
+        painter.setPen(QColor(QString::fromLatin1(Theme::TEXT_MUTED)));
+        painter.setFont(themeFont(Theme::FONT_TEXT, QFont::Normal));
+        painter.drawText(rect(), Qt::AlignCenter, tr("Keine Vorschau"));
         return;
     }
     double viewSize = std::min(width(), height()) * 0.7;
@@ -352,9 +361,9 @@ void VisualizationWidget::paintEvent(QPaintEvent* event)
             painter.drawPolygon(face.poly);
         }
     } else {
-        painter.setPen(Qt::gray);
-        painter.setFont(QFont("Arial", 12));
-        painter.drawText(rect(), Qt::AlignCenter, tr("No packages to render"));
+        painter.setPen(QColor(QString::fromLatin1(Theme::TEXT_MUTED)));
+        painter.setFont(themeFont(Theme::FONT_TEXT, QFont::Normal));
+        painter.drawText(rect(), Qt::AlignCenter, tr("Keine Vorschau"));
     }
 
     drawAxes(painter);
@@ -538,8 +547,8 @@ void VisualizationWidget::drawAxes(QPainter& painter)
     painter.drawLine(origin, zEnd);
 
     // Labels
-    painter.setPen(Qt::black);
-    painter.setFont(QFont("Arial", 10, QFont::Bold));
+    painter.setPen(COLOR_EDGE);
+    painter.setFont(themeFont(Theme::FONT_META, QFont::Bold));
     painter.drawText(xEnd + QPointF(5, 0), "X");
     painter.drawText(yEnd + QPointF(5, 0), "Y");
     painter.drawText(zEnd + QPointF(5, 0), "Z");
@@ -550,11 +559,8 @@ void VisualizationWidget::drawLegend(QPainter& painter)
     // Legend box in the bottom-right corner, as wide and high as its text needs.
     const int margin = 10;
     const int padding = 10;
-    QFont textFont = font();
-    textFont.setPixelSize(13);
-    textFont.setBold(false);
-    QFont titleFont = textFont;
-    titleFont.setBold(true);
+    const QFont textFont = themeFont(Theme::FONT_META, QFont::Normal);
+    const QFont titleFont = themeFont(Theme::FONT_META, QFont::Bold);
     const QFontMetrics textMetrics(textFont, this);
     const QFontMetrics titleMetrics(titleFont, this);
 
@@ -578,7 +584,7 @@ void VisualizationWidget::drawLegend(QPainter& painter)
     for (const QString& line : lines) {
         textWidth = qMax(textWidth, textMetrics.horizontalAdvance(line));
     }
-    const QString name = m_palette.name.isEmpty() ? tr("Palette Info") : m_palette.name;
+    const QString name = m_palette.name.isEmpty() ? tr("Palette") : m_palette.name;
     const int nameWidth = titleMetrics.horizontalAdvance(name);
     textWidth = qMin(maxTextWidth, qMax(textWidth, nameWidth)) + 2;
     const QString title = nameWidth > textWidth ? titleMetrics.elidedText(name, Qt::ElideRight, textWidth) : name;
@@ -589,11 +595,11 @@ void VisualizationWidget::drawLegend(QPainter& painter)
     const int boxHeight = titleHeight + lineHeight * static_cast<int>(lines.size()) + 2 * padding - 2;
     const QRect legendRect(width() - boxWidth - margin, height() - boxHeight - margin, boxWidth, boxHeight);
 
-    painter.setPen(Qt::gray);
-    painter.setBrush(QColor(255, 255, 255, 230));
-    painter.drawRoundedRect(legendRect, 5, 5);
+    painter.setPen(QColor(QString::fromLatin1(Theme::OUTLINE)));
+    painter.setBrush(QColor(255, 255, 255, 235));
+    painter.drawRoundedRect(QRectF(legendRect).adjusted(0.5, 0.5, -0.5, -0.5), 4, 4);
 
-    painter.setPen(Qt::black);
+    painter.setPen(COLOR_EDGE);
     const int x = legendRect.left() + padding;
     int y = legendRect.top() + padding;
     painter.setFont(titleFont);

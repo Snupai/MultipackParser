@@ -59,7 +59,7 @@ void PasswordDialog::setupUi()
     // Error label (hidden by default)
     m_errorLabel = new QLabel(this);
     m_errorLabel->setStyleSheet(
-        QStringLiteral("color: %1; font-weight: bold;").arg(QString::fromLatin1(Theme::DANGER)));
+        QStringLiteral("color: %1; font-weight: 600;").arg(QString::fromLatin1(Theme::DANGER)));
     m_errorLabel->hide();
     mainLayout->addWidget(m_errorLabel);
 
@@ -103,11 +103,8 @@ void PasswordDialog::setupUi()
     connect(m_buttonBox, &QDialogButtonBox::rejected, this, &PasswordDialog::reject);
 
     mainLayout->addLayout(inputLayout);
-    // Controls follow the HMI theme inherited from the main window; the frame
-    // marks the frameless dialog against the page behind it.
+    // Controls and the dialog frame follow the HMI theme inherited from the main window.
     setObjectName(QStringLiteral("PasswordDialog"));
-    setStyleSheet(QStringLiteral(
-        "QDialog#PasswordDialog { background-color: #ffffff; border: 2px solid #1d2f5e; }"));
 }
 
 QString PasswordDialog::password() const

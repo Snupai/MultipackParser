@@ -58,28 +58,29 @@ OnScreenKeyboard::OnScreenKeyboard(QWidget* parent)
     setAutoFillBackground(true);
     setFrameShape(QFrame::NoFrame);
     setFocusPolicy(Qt::NoFocus);
+    // The keyboard belongs to the navy band of the header: keys are lighter
+    // navy plates, function keys steel, and a pressed key lights up amber.
+    // The reset values keep the HMI theme's button rules out.
     setStyleSheet(QStringLiteral(
-        "QFrame#OnScreenKeyboardOverlay { background-color: #202832; "
-        "border-top: 1px solid #46515c; }"
-        "QWidget#OnScreenKeyboardHeader { background-color: #2c2c33; }"
-        // Own key look; the reset values keep the HMI theme's button rules out.
-        "QPushButton { color: white; background-color: #020a10; border: none; "
-        "border-radius: 6px; padding: 0; min-width: 0; font-weight: normal; "
-        "font-size: 25px; min-height: 50px; }"
-        "QPushButton:pressed { background-color: #1f6feb; }"
-        "QPushButton#FunctionKey { background-color: #56626a; font-size: 18px; "
-        "font-weight: bold; }"
-        "QPushButton#FunctionKey:pressed { background-color: #1f6feb; }"
-        "QPushButton#KeyboardCloseButton { background-color: #56626a; "
-        "font-size: 18px; font-weight: bold; min-height: 30px; max-height: 30px; "
-        "padding: 0 14px; }"
-        "QPushButton#KeyboardCloseButton:pressed { background-color: #1f6feb; }"));
+        "QFrame#OnScreenKeyboardOverlay { background-color: #16244a; border: none; }"
+        "QWidget#OnScreenKeyboardHeader { background-color: #16244a; }"
+        "QPushButton { color: #ffffff; background-color: #31457c; border: none; "
+        "border-radius: 6px; padding: 0; min-width: 0; font-weight: 600; "
+        "font-size: 28px; min-height: 50px; }"
+        "QPushButton:pressed { color: #2b1d00; background-color: #f2b33d; }"
+        "QPushButton#FunctionKey { background-color: #5a6788; font-size: 20px; "
+        "font-weight: 600; }"
+        "QPushButton#FunctionKey:pressed { color: #2b1d00; background-color: #f2b33d; }"
+        "QPushButton#KeyboardCloseButton { color: #dbe2f1; background-color: transparent; "
+        "border: 1px solid #7c8ab0; font-size: 20px; font-weight: 600; min-height: 30px; "
+        "max-height: 30px; padding: 0 14px; }"
+        "QPushButton#KeyboardCloseButton:pressed { color: #2b1d00; background-color: #f2b33d; }"));
 
     auto* header = new QWidget(this);
     header->setObjectName(QStringLiteral("OnScreenKeyboardHeader"));
     header->setFixedHeight(kHeaderHeight);
 
-    m_closeButton = new QPushButton(tr("Tastatur ausblenden  x"), header);
+    m_closeButton = new QPushButton(tr("Tastatur ausblenden  ×"), header);
     m_closeButton->setObjectName(QStringLiteral("KeyboardCloseButton"));
     m_closeButton->setFocusPolicy(Qt::NoFocus);
     m_closeButton->setCursor(Qt::PointingHandCursor);

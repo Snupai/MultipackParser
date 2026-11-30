@@ -138,7 +138,7 @@ QLabel* makePreviewImage()
     auto* image = new QLabel();
     image->setFixedSize(140, 140);
     image->setStyleSheet(QStringLiteral(
-        "border: 1px solid #d3d9e2; border-radius: 6px; padding: 5px; background-color: white;"));
+        "border: 1px solid #d5dae2; border-radius: 4px; padding: 5px; background-color: white;"));
     image->setAlignment(Qt::AlignCenter);
     return image;
 }

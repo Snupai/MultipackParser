@@ -8,7 +8,11 @@
 #include <QColor>
 #include <QDebug>
 #include <QFile>
+#include <QFont>
+#include <QFontDatabase>
+#include <QIcon>
 #include <QLabel>
+#include <QLayout>
 #include <QMessageBox>
 #include <QPalette>
 #include <QPushButton>
@@ -33,6 +37,23 @@ void repolish(QWidget* widget)
     widget->style()->unpolish(widget);
     widget->style()->polish(widget);
     widget->update();
+}
+
+/// The HMI brings its own typeface: the look does not depend on what the
+/// panel has installed. Without it Qt falls back to the system font.
+void registerFonts()
+{
+    static bool registered = false;
+    if (registered) {
+        return;
+    }
+    registered = true;
+    for (const char* weight : {"Medium", "SemiBold", "Bold"}) {
+        const QString path = QStringLiteral(":/fonts/BarlowSemiCondensed-%1.ttf").arg(QLatin1String(weight));
+        if (QFontDatabase::addApplicationFont(path) < 0) {
+            qWarning() << "Theme - font resource missing:" << path;
+        }
+    }
 }
 
 } // namespace
@@ -61,6 +82,7 @@ QString styleSheet()
     if (!QFile::exists(QStringLiteral(":/styles/hmi.qss"))) {
         initThemeResources();
     }
+    registerFonts();
 
     QFile file(QStringLiteral(":/styles/hmi.qss"));
     if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) {
@@ -98,6 +120,15 @@ void applyApplicationLook(QApplication& app)
     palette.setColor(QPalette::Disabled, QPalette::Text, disabled);
     palette.setColor(QPalette::Disabled, QPalette::ButtonText, disabled);
     app.setPalette(palette);
+
+    // Windows without the stylesheet (splash, notifications) use the same typeface.
+    if (!QFile::exists(QStringLiteral(":/styles/hmi.qss"))) {
+        initThemeResources();
+    }
+    registerFonts();
+    QFont font(QString::fromLatin1(FONT_FAMILY));
+    font.setPixelSize(FONT_SECONDARY);
+    app.setFont(font);
 }
 
 void applyTo(QWidget* window)
@@ -157,9 +188,22 @@ void setTone(QLabel* label, Tone tone)
 
 bool confirm(QWidget* parent, const QString& title, const QString& text)
 {
-    QMessageBox box(QMessageBox::Question, title, text, QMessageBox::NoButton, parent);
+    // No stock icon: the question and two large answers are the whole dialog.
+    QMessageBox box(QMessageBox::NoIcon, title, text, QMessageBox::NoButton, parent);
+    box.setObjectName(QStringLiteral("confirmDialog"));
     QPushButton* yes = box.addButton(QStringLiteral("Ja"), QMessageBox::YesRole);
     QPushButton* no = box.addButton(QStringLiteral("Nein"), QMessageBox::NoRole);
+    // The box has polished its buttons already: setScale/setRole repolish them.
+    for (QPushButton* button : {yes, no}) {
+        button->setIcon(QIcon());
+        setScale(button, "medium");
+    }
+    setRole(yes, "primary");
+    if (QLayout* layout = box.layout()) {
+        layout->setContentsMargins(28, 24, 28, 24);
+        layout->setSpacing(20);
+    }
+    // "Nein" stays the answer of the Enter and Escape keys.
     box.setDefaultButton(no);
     box.setEscapeButton(no);
     box.exec();

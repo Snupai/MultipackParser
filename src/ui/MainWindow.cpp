@@ -330,7 +330,10 @@ void MainWindow::applyResourceIcons()
     };
 
     if (ui->ButtonSettings) {
-        ui->ButtonSettings->setIcon(iconFromResource(":/icons/ui/gear.png"));
+        // Light on the navy band; dark on its tab while the settings are open.
+        QIcon icon = iconFromResource(":/icons/ui/gear-light.png");
+        icon.addFile(QStringLiteral(":/icons/ui/gear.png"), QSize(), QIcon::Normal, QIcon::On);
+        ui->ButtonSettings->setIcon(icon);
     }
 
     updateVolumeIcon();
@@ -1063,9 +1066,9 @@ void MainWindow::updateVolumeIcon()
         return;
     }
     if (m_volumeOn) {
-        ui->pushButtonVolumeOnOff->setIcon(QIcon(QStringLiteral(":/icons/volume-on.png")));
+        ui->pushButtonVolumeOnOff->setIcon(QIcon(QStringLiteral(":/icons/ui/volume-on-light.png")));
     } else {
-        ui->pushButtonVolumeOnOff->setIcon(QIcon(QStringLiteral(":/icons/volume-off.png")));
+        ui->pushButtonVolumeOnOff->setIcon(QIcon(QStringLiteral(":/icons/ui/volume-off-light.png")));
     }
 }
 
@@ -2665,8 +2668,8 @@ void MainWindow::onStatusChanged(const QString& message, message::StatusType typ
     label->setWordWrap(true);
     label->setText(message);
     QFont font = label->font();
-    int pixelSize = 19;
-    for (; pixelSize > 12; --pixelSize) {
+    int pixelSize = Theme::FONT_TEXT;
+    for (; pixelSize > 14; --pixelSize) {
         font.setPixelSize(pixelSize);
         const QRect needed = QFontMetrics(font).boundingRect(
             QRect(0, 0, label->width(), 10'000), Qt::TextWordWrap, message);
@@ -2695,10 +2698,7 @@ void MainWindow::setupPalettePlanCompleter()
     m_palettePlanCompletionView->setSelectionBehavior(QAbstractItemView::SelectRows);
     m_palettePlanCompletionView->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     m_palettePlanCompletionView->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
-    m_palettePlanCompletionView->setStyleSheet(QStringLiteral(
-        "QListView#PalettePlanCompletionPopup {"
-        "background: white; border: 2px solid #2f6fed; border-radius: 6px; font-size: 22px; }"
-        "QListView#PalettePlanCompletionPopup::item { min-height: 48px; padding: 0 10px; }"));
+    // Styled by the HMI theme (QListView#PalettePlanCompletionPopup).
     m_palettePlanCompletionView->hide();
 
     ui->EingabePallettenplan->setCompleter(nullptr);

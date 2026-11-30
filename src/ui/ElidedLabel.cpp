@@ -53,8 +53,8 @@ void ElidedLabel::paintEvent(QPaintEvent* event)
     // Main line (elided) above a smaller detail line.
     const QString main = fontMetrics().elidedText(full.left(split), Qt::ElideRight, area.width());
     QFont detailFont = font();
-    detailFont.setPixelSize(qMax(12, fontInfo().pixelSize() - 3));
-    detailFont.setBold(false);
+    detailFont.setPixelSize(qMax(12, fontInfo().pixelSize() - 6));
+    detailFont.setWeight(QFont::Normal);
     const QFontMetrics detailMetrics(detailFont);
     const QString detail = detailMetrics.elidedText(full.mid(split + m_detailSeparator.size()),
                                                     Qt::ElideRight, area.width());
@@ -64,8 +64,11 @@ void ElidedLabel::paintEvent(QPaintEvent* event)
     style()->drawItemText(&painter, QRect(area.left(), top, area.width(), mainHeight),
                           horizontal | Qt::AlignVCenter, palette(), isEnabled(), main, foregroundRole());
 
+    // Same colour as the main line, held back: works on any background.
     QPalette detailPalette = palette();
-    detailPalette.setColor(foregroundRole(), QColor(QString::fromLatin1(Theme::TEXT_MUTED)));
+    QColor detailColor = detailPalette.color(foregroundRole());
+    detailColor.setAlphaF(0.75);
+    detailPalette.setColor(foregroundRole(), detailColor);
     painter.setFont(detailFont);
     style()->drawItemText(&painter, QRect(area.left(), top + mainHeight, area.width(), detailMetrics.height()),
                           horizontal | Qt::AlignVCenter, detailPalette, isEnabled(), detail, foregroundRole());

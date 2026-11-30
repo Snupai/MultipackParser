@@ -1,6 +1,6 @@
 /**
  * @file FinalsListDelegate.h
- * @brief Draws the rows of the plan list on "Pläne" as touch-sized cards
+ * @brief Draws the rows of the plan list on "Pläne": touch-sized, with state plates
  */
 #ifndef MULTIPACK_UI_FINALSLISTDELEGATE_H
 #define MULTIPACK_UI_FINALSLISTDELEGATE_H
@@ -45,7 +45,7 @@ constexpr const char* Neutral = "neutral";
 
 /**
  * @class FinalsListDelegate
- * @brief One card per plan: selection mark, name, source hint, state chips
+ * @brief One row per plan: selection mark, name, source hint, state plates
  *
  * Rows are ROW_HEIGHT high so that a gloved finger hits them. The delegate
  * paints everything itself and ignores the list's item stylesheet rules.
