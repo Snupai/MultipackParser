@@ -227,7 +227,11 @@ void PlannerLogicTest::importCopiesCaAndRejectsBadPem()
     ImportResult withCa = importFromFile(configPath, work.path());
     QVERIFY2(withCa.ok, qPrintable(withCa.error));
     QVERIFY(withCa.caImported);
-    QCOMPARE(withCa.config.caCertPath, QStringLiteral("planner/planner-ca.pem"));
+    // A replacement may be staged even though saving settings later fails.
+    QVERIFY(writeFile(usb.filePath(QStringLiteral("hmi-linie-3.pem")), QByteArray(kCaPem) + "\n"));
+    const auto replacement = importFromFile(configPath, work.path());
+    QVERIFY(replacement.ok);
+    QVERIFY(replacement.config.caCertPath != withCa.config.caCertPath);
     const QString copied = resolveCaCertPath(withCa.config, work.path());
     QCOMPARE(loadCaCertificates(copied).size(), 1);
 

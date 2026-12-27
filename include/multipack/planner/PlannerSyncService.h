@@ -197,6 +197,7 @@ private:
 
     QNetworkAccessManager* m_network = nullptr;
     QTimer* m_timer = nullptr;
+    QTimer* m_heartbeat = nullptr;
     PlannerStore m_store;
     PlannerConfig m_config;
     bool m_configured = false;
@@ -214,6 +215,7 @@ private:
     QHash<QString, QPair<QString, int>> m_checksumMismatches;  ///< finalId -> (sha256, count)
 
     std::optional<Proposal> m_proposal;
+    bool m_answerPending = false;
     QSet<QString> m_answeredProposals;
     QSet<QString> m_unloadableNotified;
     QVector<UnloadableNotice> m_unloadableNotices;

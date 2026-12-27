@@ -1214,7 +1214,7 @@ void MainWindow::onLoadPaletteClicked()
         return;
     }
 
-    const auto permission = currentSwitchPermission();
+    const auto permission = switchPermissionForLoad();
     if (permission == planner::SwitchPermission::ProgramRunning) {
         showMessage(switchPermissionText(permission));
         return;

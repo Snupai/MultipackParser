@@ -21,6 +21,7 @@
 #include "multipack/planner/PlannerPlanList.h"
 #include "multipack/planner/PlannerStore.h"
 #include "multipack/planner/PlannerSyncService.h"
+#include "multipack/robot/RobotController.h"
 #include "multipack/system/UsbMonitor.h"
 #include "multipack/ui/FinalsListDelegate.h"
 #include "multipack/ui/PlanProposalDialog.h"
@@ -28,6 +29,7 @@
 #include "multipack/ui/Theme.h"
 #include "multipack/ui/VisualizationWidget.h"
 
+#include <QDeadlineTimer>
 #include <QDebug>
 #include <QDir>
 #include <QFileInfo>
@@ -531,7 +533,7 @@ void MainWindow::onPlannerLoadClicked()
         refuse(QStringLiteral("Bitte Plan auswählen"));
         return;
     }
-    const auto permission = currentSwitchPermission();
+    const auto permission = switchPermissionForLoad();
     if (permission == planner::SwitchPermission::ProgramRunning) {
         refuse(switchPermissionText(permission));
         return;
@@ -584,6 +586,32 @@ planner::SwitchPermission MainWindow::currentSwitchPermission() const
 {
     return planner::canSwitchPlan(m_robotStatusConnected, m_robotProgramState, m_robotStatusTime,
                                   QDateTime::currentDateTimeUtc());
+}
+
+planner::SwitchPermission MainWindow::switchPermissionForLoad() const
+{
+    using Permission = planner::SwitchPermission;
+    const auto cached = currentSwitchPermission();
+    if (cached == Permission::ProgramRunning || !m_robot || !m_settings) return cached;
+
+    // A program can start between monitor polls, including while awaiting an
+    // answer POST. Bound the whole exchange and avoid a nested UI event loop.
+    QDeadlineTimer deadline(500);
+    QTcpSocket socket;
+    socket.connectToHost(m_settings->robotIp(), robot::RobotController::DASHBOARD_PORT);
+    auto line = [&]() -> QByteArray {
+        while (!socket.canReadLine()) {
+            if (deadline.hasExpired() || !socket.waitForReadyRead(deadline.remainingTime())) return {};
+        }
+        return socket.readLine().trimmed();
+    };
+    if (!socket.waitForConnected(deadline.remainingTime()) || line().isEmpty()
+        || socket.write("programState\n") < 0) return Permission::RobotUnknown;
+
+    const auto state = line().simplified().split(' ').first().toUpper();
+    if (state == "STOPPED") return Permission::Allowed;
+    if (state == "PLAYING" || state == "PAUSED") return Permission::ProgramRunning;
+    return Permission::RobotUnknown;
 }
 
 QString MainWindow::switchPermissionText(planner::SwitchPermission permission)
@@ -781,10 +809,10 @@ void MainWindow::onProposalAnswered(const QString& proposalId, bool accepted,
     }
 
     // Confirmed acceptance: switch now, but only while no program runs.
-    const planner::SwitchPermission permission = currentSwitchPermission();
     const auto data = proposal && m_database
         ? m_database->loadPaletteData(planner::plannerPaletteFileName(proposal->finalId))
         : std::nullopt;
+    const auto permission = switchPermissionForLoad();
     if (permission != planner::SwitchPermission::Allowed || !data.has_value()) {
         // Non-blocking: the HMI keeps running while the notice is shown.
         auto* box = new QMessageBox(QMessageBox::Warning, QStringLiteral("Planvorschlag"),

@@ -32,7 +32,7 @@ planner is configured); the operator confirms it on the HMI. Contract: `docs/hmi
 The import validates the file (HTTPS URL, UUID, 43-character token) and the
 CA (must parse as PEM), then writes `planner.serverUrl`, `planner.hmiId`,
 `planner.token` and `planner.caCertPath` to `settings.json` in the working
-directory and copies the CA to `planner/planner-ca.pem`. `settings.json` is
+directory and copies the CA to `planner/planner-ca-<sha256>.pem`. `settings.json` is
 saved with owner-only permissions while a token is stored. The token is never
 logged or displayed.
 

@@ -32,6 +32,7 @@
 #include <QPushButton>
 #include <QSignalSpy>
 #include <QStackedWidget>
+#include <QTimer>
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QtTest/QtTest>
@@ -123,6 +124,7 @@ private slots:
     void offlineKeepsLocalCopies();
     void proposalDownloadsUnknownFinalFirst();
     void proposalAnswerOutcomes();
+    void heartbeatSurvivesFailedDownloads();
     void statusReportsActivePlan();
     void insecureRemoteHttpIsNeverContacted();
     void tlsRequiresTrustedCertificate();
@@ -524,6 +526,26 @@ void PlannerSyncTest::proposalAnswerOutcomes()
     QCOMPARE(answer(false), Outcome::Closed);
 }
 
+void PlannerSyncTest::heartbeatSurvivesFailedDownloads()
+{
+    m_server->setHandler([](const FakePlannerServer::Request& r) {
+        if (r.path.endsWith("/finals")) {
+            return FakePlannerServer::Reply::json(200, finalsBody({finalJson(kFinalA, "p", "Alpha", robA())}));
+        }
+        return FakePlannerServer::Reply::empty(r.path.endsWith("/rob") ? 503 : 204);
+    });
+    PlannerSyncService service;
+    QVERIFY(service.openStore(m_dir->filePath(QStringLiteral("paletten.db"))));
+    service.setConfig(configFor(m_server->serverPort()), m_dir->path());
+    QVERIFY(runCycle(service, false));
+    auto* timer = service.findChild<QTimer*>(QStringLiteral("plannerHeartbeat"));
+    QVERIFY(timer && timer->isActive());
+    timer->setInterval(50);
+    QTRY_VERIFY(!m_server->requestsFor("POST", "/api/hmi/v1/status").isEmpty());
+    service.stop();
+    QVERIFY(!timer->isActive());
+}
+
 void PlannerSyncTest::statusReportsActivePlan()
 {
     m_server->setHandler([](const FakePlannerServer::Request& r) {
@@ -783,6 +805,15 @@ void PlannerSyncTest::proposalAcceptSwitchesOnlyAfterConfirmation()
     QVERIFY(answered.wait(10000));
     QVERIFY(f.dialog());
     QVERIFY(f.activeFile().isEmpty());
+
+    // The server can consume the answer even when its confirmation is lost.
+    m_server->setHandler([handler = proposalHandler(&answerStatus)](const FakePlannerServer::Request& r) {
+        if (r.method == "GET" && r.path.endsWith("/proposal")) return FakePlannerServer::Reply::empty(204);
+        return handler(r);
+    });
+    QVERIFY(runCycle(f.service));
+    QVERIFY(f.dialog());
+    QVERIFY(f.service.currentProposal().has_value());
 
     answerStatus = 200;
     QTest::mouseClick(accept, Qt::LeftButton);

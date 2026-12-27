@@ -254,6 +254,7 @@ private:
     void reportActivePlan(bool force);
     [[nodiscard]] QString currentActiveFinalId() const;
     [[nodiscard]] planner::SwitchPermission currentSwitchPermission() const;
+    [[nodiscard]] planner::SwitchPermission switchPermissionForLoad() const;
     [[nodiscard]] static QString switchPermissionText(planner::SwitchPermission permission);
     void onProposalAvailable(const planner::Proposal& proposal);
     void onProposalCleared(const QString& proposalId);
