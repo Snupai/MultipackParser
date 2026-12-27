@@ -190,6 +190,11 @@ bool confirm(QWidget* parent, const QString& title, const QString& text)
 {
     // No stock icon: the question and two large answers are the whole dialog.
     QMessageBox box(QMessageBox::NoIcon, title, text, QMessageBox::NoButton, parent);
+    return confirm(box);
+}
+
+bool confirm(QMessageBox& box)
+{
     box.setObjectName(QStringLiteral("confirmDialog"));
     QPushButton* yes = box.addButton(QStringLiteral("Ja"), QMessageBox::YesRole);
     QPushButton* no = box.addButton(QStringLiteral("Nein"), QMessageBox::NoRole);

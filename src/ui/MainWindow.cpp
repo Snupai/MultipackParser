@@ -348,6 +348,7 @@ void MainWindow::setXmlRpcServer(network::XmlRpcServer* server)
                     incrementUseCycleCount();
                 });
         connect(m_xmlRpcServer, &network::XmlRpcServer::paletteLoadFailed, this, [this]() {
+            if (m_dimensionHandler && m_dimensionHandler->hasPendingChanges()) m_dimensionHandler->cancelChanges();
             m_paletteLoaded = false;
             m_currentPaletteFile.clear();
             ui->LabelPalletenplanInfo->setText(tr("Kein Plan geladen"));
@@ -875,7 +876,14 @@ void MainWindow::setupDimensionHandlers()
             m_dimensionHandler.get(), &DimensionInputHandler::onWeightChanged);
     connect(m_dimensionHandler.get(), &DimensionInputHandler::confirmationNeeded,
             this, [this](const QString& message) {
-                if (Theme::confirm(this, QStringLiteral("Bestätigung"), message)) {
+                QMessageBox box(QMessageBox::NoIcon, QStringLiteral("Bestätigung"), message,
+                                QMessageBox::NoButton, this);
+                // XML-RPC can replace the active plan during the nested dialog loop.
+                connect(m_dimensionHandler.get(), &DimensionInputHandler::changesReverted,
+                        &box, &QDialog::reject);
+                const bool accepted = Theme::confirm(box);
+                if (!m_dimensionHandler->hasPendingChanges()) return;
+                if (accepted) {
                     m_dimensionHandler->confirmChanges();
                 } else {
                     m_dimensionHandler->cancelChanges();
@@ -1294,6 +1302,7 @@ void MainWindow::applyLoadedPalette(const database::PaletteData& data, const QSt
 
 void MainWindow::displayLoadedPalette(const database::PaletteData& data, const QString& displayName, double weight)
 {
+    if (m_dimensionHandler && m_dimensionHandler->hasPendingChanges()) m_dimensionHandler->cancelChanges();
     hidePalettePlanCompletionPopup();
     m_currentPaletteFile = data.metadata.fileName;
     m_paletteLoaded = true;

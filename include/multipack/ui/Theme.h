@@ -12,6 +12,7 @@
 
 class QApplication;
 class QLabel;
+class QMessageBox;
 class QWidget;
 
 namespace multipack {
@@ -90,6 +91,7 @@ void setTone(QLabel* label, Tone tone);
  * @brief Yes/no confirmation with German, touch-sized buttons
  * @return true when the operator chose "Ja"; "Nein" is the default
  */
+[[nodiscard]] bool confirm(QMessageBox& box);
 [[nodiscard]] bool confirm(QWidget* parent, const QString& title, const QString& text);
 
 } // namespace Theme

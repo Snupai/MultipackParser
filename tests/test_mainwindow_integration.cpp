@@ -7,6 +7,7 @@
 #include "multipack/network/XmlRpcServer.h"
 #include "multipack/ui/DisplayScale.h"
 #include "multipack/ui/MainWindow.h"
+#include "multipack/ui/InputValidation.h"
 #include "multipack/ui/Theme.h"
 #include "multipack/ui/VisualizationWidget.h"
 
@@ -669,13 +670,32 @@ void MainWindowIntegrationTest::selectedStartLayerReachesRpcAfterRobotStart()
     QCOMPARE(database.savePaletteData(other), SaveResult::Inserted);
     expectRpc("UR_SetFileName", "other.rob",
               "<params><param><value><string>other</string></value></param></params>");
-    expectRpc("UR_ReadDataFromUsbStick", "<int>0</int>");
+    auto* edits = window.findChild<multipack::ui::DimensionInputHandler*>();
+    QVERIFY(edits);
+    edits->setDebounceDelay(30000);
+    window.findChild<QLineEdit*>("EingabeKartonhoehe")->setText("222");
+    QVERIFY(edits->hasPendingChanges());
+    bool dismissed = false;
+    QTimer::singleShot(0, &window, [&]() {
+        auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+        QVERIFY(box);
+        expectRpc("UR_ReadDataFromUsbStick", "<int>0</int>");
+        dismissed = !box->isVisible();
+        if (!dismissed) box->reject();
+    });
+    QVERIFY(QMetaObject::invokeMethod(edits, "onDebounceTimeout", Qt::DirectConnection));
+    QVERIFY(dismissed);
+    QVERIFY(!edits->hasPendingChanges());
+    QCOMPARE(database.loadPaletteData("other.rob")->packageDimensions.height, 111);
     QVERIFY(window.findChild<QLabel*>("LabelPalletenplanInfo")->text().contains("other"));
     QCOMPARE(window.findChild<QLineEdit*>("EingabeKartonhoehe")->text(), QString("111"));
     QCOMPARE(input->text(), QString("other"));
+    window.findChild<QLineEdit*>("EingabeKartonGewicht")->setText("2.50");
+    QVERIFY(edits->hasPendingChanges());
     expectRpc("UR_SetFileName", "missing.rob",
               "<params><param><value><string>missing</string></value></param></params>");
     expectRpc("UR_ReadDataFromUsbStick", "<int>1</int>");
+    QVERIFY(!edits->hasPendingChanges());
     QVERIFY(!startLayer->isEnabled());
     QVERIFY(window.findChild<QLabel*>("LabelPalletenplanInfo")->text().contains("Kein Plan"));
     window.setXmlRpcServer(nullptr);

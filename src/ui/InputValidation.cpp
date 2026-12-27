@@ -374,8 +374,8 @@ void DimensionInputHandler::onDebounceTimeout()
 
     if (!message.isEmpty()) {
         emit confirmationNeeded(message);
-        // Start revert timer
-        d->revertTimer->start(d->revertTimeoutMs);
+        // A modal confirmation can resolve or invalidate the edit synchronously.
+        if (hasPendingChanges()) d->revertTimer->start(d->revertTimeoutMs);
     }
 }
 
