@@ -788,7 +788,7 @@ void GlobalState::loadFromRobFileData(const system::RobFileData& data)
     qDebug() << "GlobalState::loadFromRobFileData - complete";
 }
 
-void GlobalState::applyPaletteData(const database::PaletteData& data)
+void GlobalState::applyPaletteData(const database::PaletteData& data, int startLayer)
 {
     qDebug() << "GlobalState::applyPaletteData -" << data.metadata.fileName;
 
@@ -826,8 +826,8 @@ void GlobalState::applyPaletteData(const database::PaletteData& data)
         m_currentFilePath.clear();
         m_paketQuer = (data.metadata.paketQuer != 0);
         m_centerOfGravity = data.metadata.centerOfGravity;
-        m_currentLayer = 1;
-        m_startLayer = 1;
+        m_startLayer = qBound(1, startLayer, qMax(1, m_numberOfLayers));
+        m_currentLayer = m_startLayer;
     }
 
     emit fileChanged(data.metadata.fileName);

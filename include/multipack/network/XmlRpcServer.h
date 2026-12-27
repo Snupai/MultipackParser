@@ -224,6 +224,7 @@ private:
     QMap<QString, RpcMethod> m_methods;
     database::DatabaseManager* m_database = nullptr;
     core::GlobalState* m_state = nullptr;
+    QString m_requestedFileName;
     QHash<QTcpSocket*, QByteArray> m_socketBuffers;
     int m_port = DEFAULT_PORT;
     bool m_running = false;
