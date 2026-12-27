@@ -36,8 +36,6 @@ constexpr const char* CA_CERT_PATH = "planner.caCertPath";
 
 /// Directory (relative to the working directory) for planner files.
 constexpr const char* PLANNER_DIR = "planner";
-/// File name of the imported factory CA inside PLANNER_DIR.
-constexpr const char* CA_CERT_FILE = "planner-ca.pem";
 
 /**
  * @struct PlannerConfig
@@ -140,7 +138,7 @@ struct ImportResult {
  *
  * The CA is looked up next to the configuration file: first
  * `<same base name>.pem`, otherwise the only `*.pem` in that directory.
- * It is validated and copied to `<workingDir>/planner/planner-ca.pem`.
+ * It is validated and copied to `<workingDir>/planner/planner-ca-<sha256>.pem`.
  * Nothing is written unless the configuration file is valid.
  *
  * @param configFilePath Path to the `hmi-*.json` file

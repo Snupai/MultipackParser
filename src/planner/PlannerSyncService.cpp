@@ -44,8 +44,15 @@ PlannerSyncService::PlannerSyncService(QObject* parent)
     : QObject(parent)
     , m_network(new QNetworkAccessManager(this))
     , m_timer(new QTimer(this))
+    , m_heartbeat(new QTimer(this))
     , m_sslConfig(QSslConfiguration::defaultConfiguration())
 {
+    m_heartbeat->setObjectName(QStringLiteral("plannerHeartbeat"));
+    m_heartbeat->setInterval(STATUS_INTERVAL_MS);
+    connect(m_heartbeat, &QTimer::timeout, this, [this]() {
+        m_statusDirty = true;
+        maybeSendStatus();
+    });
     m_timer->setSingleShot(true);
     connect(m_timer, &QTimer::timeout, this, &PlannerSyncService::startCycle);
 }
@@ -126,12 +133,14 @@ void PlannerSyncService::setConfig(const PlannerConfig& config, const QString& w
     m_backoff.onSuccess();
     m_statusDirty = true;
     setState(ConnectionState::Connecting);
+    if (m_autoSchedule) m_heartbeat->start();
     scheduleNext(0);
 }
 
 void PlannerSyncService::stop()
 {
     m_timer->stop();
+    m_heartbeat->stop();
     abortAll();
     m_cycleRunning = false;
     m_statusInFlight = false;
@@ -439,6 +448,12 @@ void PlannerSyncService::onProposalResponse(const Response& response)
         finishCycle(false, &response);
         return;
     }
+    // The server may have recorded the answer but lost the POST response.
+    // Keep the operator's retry available until the answer endpoint confirms or closes it.
+    if (m_answerPending) {
+        finishCycle(true);
+        return;
+    }
     if (response.httpStatus == 204) {
         clearProposal();
         finishCycle(true);
@@ -585,6 +600,7 @@ void PlannerSyncService::finishCycle(bool success, const Response* failure)
 
 void PlannerSyncService::clearProposal()
 {
+    m_answerPending = false;
     if (!m_proposal) {
         return;
     }
@@ -638,6 +654,7 @@ void PlannerSyncService::sendStatus()
                     if (ok || cls == ResponseClass::ClientError) {
                         // A rejected body is not retried every cycle, only with the interval.
                         m_lastStatusSent = QDateTime::currentDateTimeUtc();
+                        if (m_heartbeat->isActive()) m_heartbeat->start();
                         m_statusDirty = sentFinalId != m_activeFinalId;
                     }
                     if (!ok) {
@@ -681,6 +698,7 @@ QVector<PlannerSyncService::UnloadableNotice> PlannerSyncService::takeUnloadable
 
 void PlannerSyncService::answerProposal(const QString& proposalId, bool accepted)
 {
+    if (m_proposal && m_proposal->id == proposalId) m_answerPending = true;
     const QByteArray body = buildProposalAnswerBody(accepted);
     sendRequest("POST", Api::proposalAnswerPath(proposalId), body, QByteArray(), MAX_JSON_BYTES,
                 [this, proposalId, accepted](const Response& response) {
@@ -706,6 +724,7 @@ void PlannerSyncService::answerProposal(const QString& proposalId, bool accepted
                     if (outcome != AnswerOutcome::NotDelivered) {
                         m_answeredProposals.insert(proposalId);
                         if (m_proposal && m_proposal->id == proposalId) {
+                            m_answerPending = false;
                             m_proposal.reset();
                         }
                     }

@@ -6,6 +6,7 @@
 
 #include "multipack/config/SettingsManager.h"
 
+#include <QCryptographicHash>
 #include <QDebug>
 #include <QDir>
 #include <QFile>
@@ -284,13 +285,16 @@ ImportResult importFromFile(const QString& configFilePath, const QString& workin
             result.error = QStringLiteral("Ordner für CA-Zertifikat nicht anlegbar");
             return result;
         }
-        QSaveFile out(QDir(targetDir).filePath(QString::fromLatin1(CA_CERT_FILE)));
+        // Old settings must retain their own CA if committing the new settings fails.
+        const QString fileName = QStringLiteral("planner-ca-%1.pem").arg(
+            QString::fromLatin1(QCryptographicHash::hash(pem, QCryptographicHash::Sha256).toHex()));
+        QSaveFile out(QDir(targetDir).filePath(fileName));
         if (!out.open(QIODevice::WriteOnly) || out.write(pem) != pem.size() || !out.commit()) {
             result.error = QStringLiteral("CA-Zertifikat konnte nicht gespeichert werden");
             return result;
         }
 
-        result.config.caCertPath = QString::fromLatin1(PLANNER_DIR) + '/' + QString::fromLatin1(CA_CERT_FILE);
+        result.config.caCertPath = QString::fromLatin1(PLANNER_DIR) + '/' + fileName;
         result.caImported = true;
     }
 
