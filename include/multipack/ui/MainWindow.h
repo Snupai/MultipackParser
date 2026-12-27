@@ -236,6 +236,7 @@ private:
     bool ensureRobotConnected();
 
     // Loading a plan into GlobalState (shared by USB plans and planner Fertigstände)
+    void displayLoadedPalette(const database::PaletteData& data, const QString& displayName, double weight);
     void applyLoadedPalette(const database::PaletteData& data, const QString& displayName);
     [[nodiscard]] QString paletteDisplayName(const QString& fileName) const;
 

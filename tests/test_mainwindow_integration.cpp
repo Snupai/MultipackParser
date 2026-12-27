@@ -663,6 +663,21 @@ void MainWindowIntegrationTest::selectedStartLayerReachesRpcAfterRobotStart()
     QCOMPARE(startLayer->value(), 1);
     QVERIFY(QMetaObject::invokeMethod(&window, "onRobotStartClicked", Qt::DirectConnection));
     expectRpc("UR_Startlage", "<int>1</int>");
+
+    auto other = testhelpers::makeSamplePaletteData("other.rob");
+    other.packageDimensions.height = 111;
+    QCOMPARE(database.savePaletteData(other), SaveResult::Inserted);
+    expectRpc("UR_SetFileName", "other.rob",
+              "<params><param><value><string>other</string></value></param></params>");
+    expectRpc("UR_ReadDataFromUsbStick", "<int>0</int>");
+    QVERIFY(window.findChild<QLabel*>("LabelPalletenplanInfo")->text().contains("other"));
+    QCOMPARE(window.findChild<QLineEdit*>("EingabeKartonhoehe")->text(), QString("111"));
+    QCOMPARE(input->text(), QString("other"));
+    expectRpc("UR_SetFileName", "missing.rob",
+              "<params><param><value><string>missing</string></value></param></params>");
+    expectRpc("UR_ReadDataFromUsbStick", "<int>1</int>");
+    QVERIFY(!startLayer->isEnabled());
+    QVERIFY(window.findChild<QLabel*>("LabelPalletenplanInfo")->text().contains("Kein Plan"));
     window.setXmlRpcServer(nullptr);
 }
 

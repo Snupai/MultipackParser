@@ -135,6 +135,7 @@ MainWindow::MainWindow(QWidget* parent)
         auto* layout = new QVBoxLayout(ui->planPreviewFrame);
         layout->setContentsMargins(6, 6, 6, 6);
         m_visualizationWidget = new VisualizationWidget(ui->planPreviewFrame);
+        m_visualizationWidget->setObjectName(QStringLiteral("planLibraryPreview"));
         layout->addWidget(m_visualizationWidget);
     }
 
@@ -334,15 +335,28 @@ void MainWindow::setXmlRpcServer(network::XmlRpcServer* server)
         connect(m_xmlRpcServer, &network::XmlRpcServer::error,
                 this, [this](const QString& message) { setServerRunning(false, message); });
         connect(m_xmlRpcServer, &network::XmlRpcServer::paletteDataLoaded,
-                this, [this](const QString& fileName) {
-                    qInfo() << "MainWindow - robot loaded palette plan:" << fileName;
-                    if (m_state) {
-                        const QSignalBlocker blocker(ui->EingabeStartlage);
-                        ui->EingabeStartlage->setMaximum(qMax(1, m_state->numberOfLayers()));
-                        ui->EingabeStartlage->setValue(m_state->startLayer());
-                    }
+                this, [this](const database::PaletteData& data) {
+                    // The robot has already applied this exact snapshot, including
+                    // its start layer. Reflect it without applying it a second time.
+                    const QString name = paletteDisplayName(data.metadata.fileName);
+                    const QSignalBlocker input(ui->EingabePallettenplan);
+                    const QSignalBlocker layer(ui->EingabeStartlage);
+                    ui->EingabePallettenplan->setText(data.metadata.fileName.startsWith("planner:") ? QString() : name);
+                    m_weightEstimated = false;
+                    displayLoadedPalette(data, name, data.packageDimensions.weight);
+                    ui->EingabeStartlage->setValue(m_state ? m_state->startLayer() : 1);
                     incrementUseCycleCount();
                 });
+        connect(m_xmlRpcServer, &network::XmlRpcServer::paletteLoadFailed, this, [this]() {
+            m_paletteLoaded = false;
+            m_currentPaletteFile.clear();
+            ui->LabelPalletenplanInfo->setText(tr("Kein Plan geladen"));
+            const QSignalBlocker height(ui->EingabeKartonhoehe);
+            const QSignalBlocker weight(ui->EingabeKartonGewicht);
+            ui->EingabeKartonhoehe->clear();
+            ui->EingabeKartonGewicht->clear();
+            updateEnabledStates();
+        });
         setServerRunning(m_xmlRpcServer->isRunning());
     } else {
         setServerRunning(false);
@@ -1249,26 +1263,15 @@ void MainWindow::applyLoadedPalette(const database::PaletteData& data, const QSt
         m_state->applyPaletteData(data);
     }
 
-    hidePalettePlanCompletionPopup();
-    m_currentPaletteFile = data.metadata.fileName;
-    m_paletteLoaded = true;
-    m_packageLength = data.packageDimensions.length;
-    m_packageWidth = data.packageDimensions.width;
-
-    // Update UI with loaded data
-    QSignalBlocker heightBlocker(ui->EingabeKartonhoehe);
-    QSignalBlocker weightBlocker(ui->EingabeKartonGewicht);
-    ui->EingabeKartonhoehe->setText(QString::number(data.packageDimensions.height));
-
     double weight = data.packageDimensions.weight;
-    if (weight <= 0.0 && m_packageLength > 0 && m_packageWidth > 0) {
+    if (weight <= 0.0 && data.packageDimensions.length > 0 && data.packageDimensions.width > 0) {
         weight = InputValidation::calculateEstimatedWeight(
-            m_packageLength,
-            m_packageWidth,
+            data.packageDimensions.length,
+            data.packageDimensions.width,
             data.packageDimensions.height);
         m_weightEstimated = true;
-        if (m_database && !m_currentPaletteFile.isEmpty()) {
-            (void)m_database->updateBoxDimensions(m_currentPaletteFile, -1, weight, -1);
+        if (m_database && !data.metadata.fileName.isEmpty()) {
+            (void)m_database->updateBoxDimensions(data.metadata.fileName, -1, weight, -1);
         }
     } else {
         m_weightEstimated = false;
@@ -1280,10 +1283,33 @@ void MainWindow::applyLoadedPalette(const database::PaletteData& data, const QSt
         m_state->setStartLayer(ui->EingabeStartlage->value());
     }
 
+    displayLoadedPalette(data, displayName, weight);
+    emit paletteLoadRequested(m_currentPaletteFile);
+
+    qDebug() << "Palette loaded successfully:" << m_currentPaletteFile;
+
+    // The running plan changed: refresh the planner list and report it.
+    reportActivePlan(true);
+}
+
+void MainWindow::displayLoadedPalette(const database::PaletteData& data, const QString& displayName, double weight)
+{
+    hidePalettePlanCompletionPopup();
+    m_currentPaletteFile = data.metadata.fileName;
+    m_paletteLoaded = true;
+    m_packageLength = data.packageDimensions.length;
+    m_packageWidth = data.packageDimensions.width;
+
+    // Update UI with loaded data
+    QSignalBlocker heightBlocker(ui->EingabeKartonhoehe);
+    QSignalBlocker weightBlocker(ui->EingabeKartonGewicht);
+    ui->EingabeKartonhoehe->setText(QString::number(data.packageDimensions.height));
+
     ui->EingabeKartonGewicht->setText(QString::number(weight, 'f', 2));
     m_lastConfirmedHeight = data.packageDimensions.height;
     m_lastConfirmedWeight = weight;
     ui->EingabeStartlage->setMaximum(data.metadata.anzLagen);
+    const QSignalBlocker orientation(ui->checkBoxEinzelpaket);
     ui->checkBoxEinzelpaket->setChecked(data.packageDimensions.einzelpaketLaengs);
 
     // Package count as in the 3D preview and the Planvorschlag dialog; the .rob
@@ -1294,13 +1320,6 @@ void MainWindow::applyLoadedPalette(const database::PaletteData& data, const QSt
         .arg(visualPaletteFromPaletteData(data, displayName).totalPackages));
 
     updateEnabledStates();
-    updateVisualizationFromPaletteData(data);
-    emit paletteLoadRequested(m_currentPaletteFile);
-
-    qDebug() << "Palette loaded successfully:" << m_currentPaletteFile;
-
-    // The running plan changed: refresh the planner list and report it.
-    reportActivePlan(true);
 }
 
 void MainWindow::onStartServerClicked()
@@ -1925,7 +1944,6 @@ void MainWindow::onImportRobFileClicked()
         showMessage("Palettierplan importiert");
     }
     loadRobFileList();
-    updateVisualizationFromPaletteData(paletteData);
 }
 
 void MainWindow::updateVisualizationFromPaletteData(const database::PaletteData& data)

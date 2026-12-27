@@ -14,6 +14,7 @@
 #include "multipack/system/RobPaletteConversion.h"
 #include "multipack/ui/MainWindow.h"
 #include "multipack/ui/FinalsListDelegate.h"
+#include "multipack/ui/VisualizationWidget.h"
 #include "multipack/ui/PlanProposalDialog.h"
 #include "multipack/ui/QrCodeWidget.h"
 
@@ -970,6 +971,14 @@ void PlannerSyncTest::localSelectionCannotSwitchWhileRunningOrFallBackToAnotherF
     const auto rows = list->findItems("Local933", Qt::MatchStartsWith);
     QCOMPARE(rows.size(), 1);
     list->setCurrentItem(rows.first());
+    auto* preview = f.window->findChild<multipack::ui::VisualizationWidget*>("planLibraryPreview");
+    QVERIFY(preview);
+    QCOMPARE(preview->accessibleName(), QString("Local933"));
+    direct->click();
+    QCOMPARE(preview->accessibleName(), QString("Local933"));
+    list->clearSelection();
+    QVERIFY(preview->accessibleName().isEmpty());
+    list->setCurrentItem(list->findItems("Local933", Qt::MatchStartsWith).first(), QItemSelectionModel::ClearAndSelect);
     QVERIFY(load->isEnabled());
     input->setText("Local933");
     for (auto state : {multipack::robot::ProgramState::Playing, multipack::robot::ProgramState::Paused}) {
@@ -1497,7 +1506,10 @@ void PlannerSyncTest::plannerPlansAreRowsOfThePlanLibrary()
     QCOMPARE(badge->text(), QStringLiteral("2"));
 
     // Tapping the line opens "Pläne" with the new version selected, ready to load.
+    filterLength->setText(QStringLiteral("999"));
+    QVERIFY(list->item(rowOf(kFinalB))->isHidden());
     QTest::mouseClick(notice, Qt::LeftButton);
+    QVERIFY(filterLength->text().isEmpty());
     QCOMPARE(stack->currentWidget(), plansPage);
     QCOMPARE(list->currentRow(), 0);
     QVERIFY(load->isEnabled());

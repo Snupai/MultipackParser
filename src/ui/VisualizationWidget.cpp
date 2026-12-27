@@ -62,6 +62,7 @@ VisualizationWidget::~VisualizationWidget() = default;
 void VisualizationWidget::setVisualizationData(const VisualPalette& palette)
 {
     m_palette = palette;
+    setAccessibleName(palette.name);
     sortPackagesByDepth();
     update();
 }

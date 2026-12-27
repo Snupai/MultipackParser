@@ -196,14 +196,25 @@ void MainWindow::setupPlannerPanel()
     });
     // The notice on "Betrieb" leads to the new version, ready to be loaded.
     connect(ui->plannerNewVersionNotice, &QPushButton::clicked, this, [this]() {
+        const QString target = m_newVersionFinalId;
         showPlans();
-        for (int row = 0; row < m_plannerList->count(); ++row) {
-            QListWidgetItem* item = m_plannerList->item(row);
-            if (!item->isHidden() && item->data(ROLE_FINAL_ID).toString() == m_newVersionFinalId) {
-                m_plannerList->setCurrentItem(item);
-                m_plannerList->scrollToItem(item);
-                break;
+        onDeselectRobFile();
+        if (target.isEmpty()) return;
+        auto findTarget = [this, &target]() -> QListWidgetItem* {
+            for (int row = 0; row < m_plannerList->count(); ++row) {
+                auto* item = m_plannerList->item(row);
+                if (item->data(ROLE_FINAL_ID).toString() == target) return item;
             }
+            return nullptr;
+        };
+        auto* item = findTarget();
+        if (item && item->isHidden()) {
+            onClearFiltersClicked();
+            item = findTarget(); // The filter rebuilds every row.
+        }
+        if (item && !item->isHidden()) {
+            m_plannerList->setCurrentItem(item);
+            m_plannerList->scrollToItem(item);
         }
     });
 
@@ -258,13 +269,10 @@ void MainWindow::updatePlannerSelection()
     const QString fileName = item ? item->data(FinalsRole::FileName).toString() : QString();
     const QString key = item ? fileName + (loadable ? QStringLiteral("|stored") : QStringLiteral("|missing"))
                              : QString();
-    if (key == m_selectedPlanKey) {
+    if (item && key == m_selectedPlanKey) {
         return;
     }
     m_selectedPlanKey = key;
-    if (!item) {
-        return;
-    }
     const auto data = loadable && m_database ? m_database->loadPaletteData(fileName) : std::nullopt;
     if (data && data->metadata.fileName == fileName) {
         updateVisualizationFromPaletteData(*data);
@@ -537,6 +545,7 @@ void MainWindow::onPlannerLoadClicked()
     const auto data = m_database->loadPaletteData(fileName);
     // Free text supports partial matches. A selected row must resolve to that exact file.
     if (!data || data->metadata.fileName != fileName) {
+        onDeselectRobFile();
         refuse(tr("Der ausgewählte Plan ist nicht mehr verfügbar."));
         return;
     }
