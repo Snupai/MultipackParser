@@ -29,8 +29,7 @@ namespace {
 QString resolveConfiguredPath(const QString& configuredPath, const QString& fallback)
 {
     const QString path = configuredPath.trimmed().isEmpty() ? fallback : configuredPath.trimmed();
-    QFileInfo info(path);
-    return info.isAbsolute() ? info.absoluteFilePath() : QDir(config::Defaults::dataDirectory()).absoluteFilePath(path);
+    return config::Defaults::resolveDataPath(path);
 }
 
 }
@@ -341,8 +340,9 @@ bool AppInitializer::initializeAutoUpdater()
 
     m_autoUpdater = std::make_unique<system::AutoUpdater>();
     if (m_settingsManager) {
-        m_autoUpdater->setUsbUpdatePath(
-            resolveConfiguredPath(m_settingsManager->usbPath(), config::Defaults::defaultUsbPath()));
+        // The supervised HMI copies plans to disk, but updates stay on the USB stick.
+        const QString updateDir = qEnvironmentVariable("MULTIPACK_USB_UPDATE_DIR", m_settingsManager->usbPath());
+        m_autoUpdater->setUsbUpdatePath(resolveConfiguredPath(updateDir, config::Defaults::defaultUsbPath()));
     }
 
     qDebug() << "Auto-updater initialized";

@@ -184,6 +184,7 @@ private slots:
     void onStatusChanged(const QString& message, message::StatusType type);
 
 private:
+    void showUpdateMessage(const QString& message);
     void setupConnections();
     void applyResourceIcons();
     void loadSettings();

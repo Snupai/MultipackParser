@@ -223,3 +223,5 @@ VERSION to be submitted. If a status request is still pending when an update is
 confirmed, the UI reports that no request was sent and asks the operator to retry.
 Background idle/error observations do not replace operator messages; active
 update progress and new installation failures remain visible.
+
+On Linux, set `MULTIPACK_PLAN_DIR` to choose the initial plan watch folder for a new installation. A saved `server.usb_path` takes precedence. The supervised HMI uses the folder populated by the USB copy service. Set `MULTIPACK_USB_UPDATE_DIR` separately to keep signed offline updates on the removable drive.

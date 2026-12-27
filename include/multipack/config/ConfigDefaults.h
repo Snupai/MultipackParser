@@ -78,7 +78,7 @@ inline QString defaultUsbPath()
 #ifdef Q_OS_WIN
     return "..";  // Development mode on Windows
 #else
-    return USB_PATH_LINUX;
+    return qEnvironmentVariable("MULTIPACK_PLAN_DIR", QString::fromUtf8(USB_PATH_LINUX));
 #endif
 }
 
@@ -99,6 +99,11 @@ inline QString dataDirectory()
 {
     const QString configured = qEnvironmentVariable("MULTIPACK_DATA_DIR").trimmed();
     return configured.isEmpty() ? QDir::currentPath() : QDir(configured).absolutePath();
+}
+
+inline QString resolveDataPath(const QString& path)
+{
+    return path.isEmpty() ? QString() : QDir(dataDirectory()).absoluteFilePath(path);
 }
 
 inline QString defaultSettingsPath()

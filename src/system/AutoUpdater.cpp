@@ -1,4 +1,3 @@
-#include <QInputDialog>
 #include <QLineEdit>
 /**
  * @file AutoUpdater.cpp
@@ -158,9 +157,11 @@ AutoUpdater::~AutoUpdater()
 bool AutoUpdater::checkForUpdates()
 {
     if (m_immutable) {
-        if (!m_systemUpdater->status()) return false;
+        if (m_systemInstalling || m_systemChecking) return false;
         m_systemChecking = true;
         emit checkStarted();
+        // Join the periodic status request. A new connection can fail synchronously.
+        if (!m_systemUpdater->busy()) m_systemUpdater->status();
         return true;
     }
     if (m_status != UpdateStatus::Idle) {
@@ -395,17 +396,17 @@ QString AutoUpdater::usbUpdatePath() const
     return m_usbUpdateDir;
 }
 
+void AutoUpdater::installSystemVersion(const QString& version)
+{
+    if (!m_immutable) return;
+    m_availableUpdate.version = version;
+    downloadAndInstallUpdate();
+}
+
 void AutoUpdater::showUpdateDialog()
 {
     if (m_immutable) {
-        bool ok = false;
-        const QString version = QInputDialog::getText(nullptr, tr("System A/B Update"),
-            tr("%1\nEnter published system release VERSION. Installation reboots the HMI.")
-                .arg(m_progress.statusText), QLineEdit::Normal, QString(), &ok);
-        if (ok) {
-            m_availableUpdate.version = version;
-            downloadAndInstallUpdate();
-        }
+        checkForUpdates();
         return;
     }
     if (m_availableUpdate.version.isEmpty()) {

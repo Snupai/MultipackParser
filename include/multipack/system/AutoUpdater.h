@@ -155,6 +155,7 @@ public slots:
      * @brief Show update dialog with available updates
      */
     void showUpdateDialog();
+    void installSystemVersion(const QString& version);
 
 signals:
     /**

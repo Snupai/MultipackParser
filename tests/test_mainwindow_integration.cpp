@@ -71,11 +71,25 @@ void MainWindowIntegrationTest::immutableUpdateRetryAndOperatorMessages()
         }
     });
     acceptDialog.start();
-    updater.showUpdateDialog(); // User confirms while background status is pending.
+    updater.installSystemVersion("rpi-hmi-v2"); // User confirms while background status is pending.
     QCOMPARE(failures.count(), 1);
     QVERIFY(failures.first().first().toString().contains("retry", Qt::CaseInsensitive));
+    auto* feedback = window.findChild<QLabel*>("updateStatusLabel");
+    QVERIFY(feedback && feedback->text().contains("retry", Qt::CaseInsensitive));
+    QSignalSpy checked(&updater, &AutoUpdater::checkCompleted);
+    QVERIFY(updater.checkForUpdates()); // Join the background status request.
+    acceptDialog.stop();
+    QTimer rejectDialog;
+    connect(&rejectDialog, &QTimer::timeout, &window, [] {
+        if (auto* dialog = qobject_cast<QInputDialog*>(QApplication::activeModalWidget()))
+            dialog->reject();
+    });
+    rejectDialog.start(10);
     heldStatus->write("{\"phase\":\"idle\",\"boot\":{}}\n"); heldStatus->flush();
     QTRY_VERIFY(!client->busy());
+    rejectDialog.stop();
+    QCOMPARE(checked.count(), 1);
+    acceptDialog.start();
     auto& messages = multipack::message::StatusManager::instance();
     messages.showError("Operator warning", 10000);
     client->response(QJsonObject{{"phase", "idle"}, {"boot", QJsonObject{}}});
@@ -101,6 +115,8 @@ void MainWindowIntegrationTest::immutableUpdateRetryAndOperatorMessages()
     QTRY_COMPARE(installs, 1);
     QTRY_COMPARE(updater.currentStatus(), UpdateStatus::Downloading);
     QVERIFY(progress.count() > 0); // Real update progress is still visible.
+    client->response(QJsonObject{{"phase", "downloading"}, {"bytes", 1}, {"total", 4}});
+    QVERIFY(feedback->text().contains("25 %"));
     acceptDialog.stop();
     client->response(QJsonObject{{"phase", "error"}, {"error", "new download failed"}});
     QCOMPARE(failures.count(), 2);
@@ -237,6 +253,12 @@ void MainWindowIntegrationTest::successfulPaletteLoadClosesSuggestions()
 
     QTest::mouseClick(loadButton, Qt::LeftButton);
     QTRY_VERIFY(!popup->isVisible());
+    QCOMPARE(database.savePaletteData(testhelpers::makeSamplePaletteData("sample2.rob")), SaveResult::Inserted);
+    QCoreApplication::processEvents();
+    QVERIFY(!popup->isVisible());
+    paletteInput->setText("sam");
+    QTRY_VERIFY(popup->isVisible());
+    QCOMPARE(popup->model()->rowCount(), 2);
 }
 
 void MainWindowIntegrationTest::selectedStartLayerReachesRpcAfterRobotStart()
@@ -278,18 +300,37 @@ void MainWindowIntegrationTest::selectedStartLayerReachesRpcAfterRobotStart()
     QCOMPARE(state.startLayer(), 2);
     XmlRpcServer server;
     server.setGlobalState(&state);
+    server.setDatabaseManager(&database);
     server.registerStandardMethods();
     QVERIFY(server.start(0));
-    QTcpSocket socket;
-    socket.connectToHost(QHostAddress::LocalHost, server.port());
-    QVERIFY(socket.waitForConnected(1000));
-    const QByteArray body = "<methodCall><methodName>UR_Startlage</methodName></methodCall>";
-    socket.write("POST /RPC2 HTTP/1.1\r\nHost: localhost\r\nContent-Length: "
-                 + QByteArray::number(body.size()) + "\r\n\r\n" + body);
-    QTRY_VERIFY_WITH_TIMEOUT(socket.bytesAvailable() > 0, 3000);
-    const auto reply = socket.readAll();
-    QVERIFY2(reply.contains("<int>2</int>"), reply.constData());
-    QVERIFY(!reply.contains("<fault>"));
+    window.setXmlRpcServer(&server);
+    auto expectRpc = [&](const QByteArray& method, const QByteArray& expected, const QByteArray& params = {}) {
+        QTcpSocket socket;
+        socket.connectToHost(QHostAddress::LocalHost, server.port());
+        QVERIFY(socket.waitForConnected(1000));
+        const QByteArray body = "<methodCall><methodName>" + method + "</methodName>" + params + "</methodCall>";
+        socket.write("POST /RPC2 HTTP/1.1\r\nHost: localhost\r\nContent-Length: "
+                     + QByteArray::number(body.size()) + "\r\n\r\n" + body);
+        QTRY_VERIFY_WITH_TIMEOUT(socket.bytesAvailable() > 0, 3000);
+        const auto reply = socket.readAll();
+        QVERIFY2(reply.contains(expected), reply.constData());
+    };
+    expectRpc("UR_Startlage", "<int>2</int>");
+    expectRpc("UR_SetFileName", "SAMPLE.rob",
+              "<params><param><value><string>SAMPLE</string></value></param></params>");
+    QCOMPARE(state.currentFileName(), QString("sample.rob"));
+    expectRpc("UR_GetStatus", "<boolean>0</boolean>");
+    expectRpc("UR_Startlage", "<int>503</int>");
+    expectRpc("UR_ReadDataFromUsbStick", "<int>0</int>");
+    expectRpc("UR_Startlage", "<int>2</int>");
+    QCOMPARE(state.currentLayer(), 2);
+    QCOMPARE(database.savePaletteData(testhelpers::makeSamplePaletteData("sample.rob", palette.metadata.fileTimestamp + 1)), SaveResult::Updated);
+    expectRpc("UR_ReadDataFromUsbStick", "<int>0</int>");
+    QCOMPARE(startLayer->maximum(), 1);
+    QCOMPARE(startLayer->value(), 1);
+    QVERIFY(QMetaObject::invokeMethod(&window, "onRobotStartClicked", Qt::DirectConnection));
+    expectRpc("UR_Startlage", "<int>1</int>");
+    window.setXmlRpcServer(nullptr);
 }
 
 int main(int argc, char** argv)

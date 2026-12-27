@@ -1467,6 +1467,13 @@
         <string>Speichern</string>
        </property>
       </widget>
+      <widget class="QLabel" name="updateStatusLabel">
+       <property name="geometry">
+        <rect><x>690</x><y>315</y><width>550</width><height>120</height></rect>
+       </property>
+       <property name="textFormat"><enum>Qt::PlainText</enum></property>
+       <property name="wordWrap"><bool>true</bool></property>
+      </widget>
       <widget class="QPushButton" name="pushButtonSearchUpdate">
        <property name="geometry">
         <rect>
