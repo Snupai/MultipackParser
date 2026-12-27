@@ -126,6 +126,7 @@ private slots:
 
     // MainWindow: takeover only after confirmation, never while running
     void newProposalSupersedesUnconfirmedAnswer();
+    void newProposalSupersedesBusyDialog();
     void proposalNeverSwitchesWithoutOperator();
     void proposalAcceptSwitchesOnlyAfterConfirmation();
     void proposalClosedDoesNotSwitch();
@@ -753,6 +754,34 @@ void PlannerSyncTest::newProposalSupersedesUnconfirmedAnswer()
     QVERIFY(runCycle(*m_service));
     QVERIFY(m_service->currentProposal());
     QCOMPARE(m_service->currentProposal()->id, kFinalB);
+}
+
+void PlannerSyncTest::newProposalSupersedesBusyDialog()
+{
+    qputenv("MULTIPACK_DISABLE_ROBOT_STATUS_MONITOR", "1");
+    int answerStatus = 0; // Keep A's POST in flight while the next poll publishes B.
+    m_server->setHandler(proposalHandler(&answerStatus));
+    WindowFixture f;
+    QVERIFY(f.start(m_server->serverPort()));
+    f.robot(multipack::robot::ProgramState::Stopped);
+    QVERIFY(f.dialog());
+    QSignalSpy answered(&f.service, &PlannerSyncService::proposalAnswered);
+    QTest::mouseClick(f.dialog()->findChild<QPushButton*>(QStringLiteral("proposalAccept")), Qt::LeftButton);
+    QTRY_VERIFY(!m_server->requestsFor("POST", "/api/hmi/v1/proposal/").isEmpty());
+    QVERIFY(f.dialog()->isBusy());
+    m_server->setHandler([handler = proposalHandler(&answerStatus)](const FakePlannerServer::Request& r) {
+        if (r.method == "GET" && r.path.endsWith("/proposal")) {
+            return FakePlannerServer::Reply::json(200,
+                proposalBody(kFinalA, robA()).replace(kProposal.toLatin1(), kFinalB.toLatin1()));
+        }
+        return handler(r);
+    });
+    QVERIFY(runCycle(f.service));
+    QTRY_VERIFY(f.dialog() && f.dialog()->proposal().id == kFinalB);
+    QVERIFY(answered.wait(12000));
+    QVERIFY(f.dialog() && !f.dialog()->isBusy());
+    QCOMPARE(f.dialog()->proposal().id, kFinalB);
+    QVERIFY(f.activeFile().isEmpty());
 }
 
 void PlannerSyncTest::proposalNeverSwitchesWithoutOperator()

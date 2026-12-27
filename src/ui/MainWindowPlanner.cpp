@@ -445,7 +445,7 @@ QString MainWindow::switchPermissionText(planner::SwitchPermission permission)
 
 void MainWindow::onProposalAvailable(const planner::Proposal& proposal)
 {
-    if (m_proposalDialog && m_proposalDialog->proposal().id != proposal.id && !m_proposalDialog->isBusy()) {
+    if (m_proposalDialog && m_proposalDialog->proposal().id != proposal.id) {
         // Superseded by a newer proposal.
         closeProposalDialog();
     }
@@ -458,7 +458,7 @@ void MainWindow::onProposalCleared(const QString& proposalId)
     if (m_pendingProposal && m_pendingProposal->id == proposalId) {
         m_pendingProposal.reset();
     }
-    if (m_proposalDialog && m_proposalDialog->proposal().id == proposalId && !m_proposalDialog->isBusy()) {
+    if (m_proposalDialog && m_proposalDialog->proposal().id == proposalId) {
         closeProposalDialog();
         showMessage(QStringLiteral("Planvorschlag wurde zurückgenommen oder ist abgelaufen"));
     }
@@ -586,6 +586,8 @@ void MainWindow::onProposalAnswered(const QString& proposalId, bool accepted,
     using Outcome = planner::PlannerSyncService::AnswerOutcome;
 
     const bool dialogForThis = m_proposalDialog && m_proposalDialog->proposal().id == proposalId;
+    // A replacement may have arrived while the old POST was in flight.
+    if (!dialogForThis && (!m_pendingProposal || m_pendingProposal->id != proposalId)) return;
     if (outcome == Outcome::NotDelivered) {
         // Never switch on an unconfirmed acceptance: keep the dialog, let the operator retry.
         if (dialogForThis) {
