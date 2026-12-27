@@ -1809,6 +1809,12 @@
             </layout>
            </item>
            <item>
+            <widget class="QLabel" name="updateStatusLabel">
+             <property name="textFormat"><enum>Qt::PlainText</enum></property>
+             <property name="wordWrap"><bool>true</bool></property>
+            </widget>
+           </item>
+           <item>
             <spacer name="infoBottomSpacer">
              <property name="orientation">
               <enum>Qt::Vertical</enum>

@@ -118,6 +118,7 @@ private slots:
     void notAuthorizedStopsForFiveMinutes();
     void storageDisabledCountsAsNotAuthorized();
     void rateLimitHonoursRetryAfter();
+    void statusRateLimitBlocksAllRequests();
     void serverErrorsBackOffAndRecover();
     void offlineKeepsLocalCopies();
     void proposalDownloadsUnknownFinalFirst();
@@ -132,6 +133,7 @@ private slots:
     void proposalClosedDoesNotSwitch();
     void proposalConfirmedWhileRunningDoesNotSwitch();
     void manualLoadBlockedWhileProgramRuns();
+    void localSelectionCannotSwitchWhileRunningOrFallBackToAnotherFile();
     void qrCodeLivesInItsOwnTab();
     void plannerPlansAreRowsOfThePlanLibrary();
 
@@ -353,6 +355,31 @@ void PlannerSyncTest::rateLimitHonoursRetryAfter()
     startService(configFor(m_server->serverPort()));
     QCOMPARE(m_service->nextDelayMs(), qint64(7'000));
     QVERIFY(m_service->state() != PlannerSyncService::ConnectionState::Online);
+}
+
+void PlannerSyncTest::statusRateLimitBlocksAllRequests()
+{
+    m_server->setHandler([](const FakePlannerServer::Request& r) {
+        if (r.path.endsWith("/status")) {
+            auto reply = FakePlannerServer::Reply::empty(429);
+            reply.header("Retry-After", "120");
+            return reply;
+        }
+        if (r.path.endsWith("/finals")) return FakePlannerServer::Reply::json(200, finalsBody({}));
+        return FakePlannerServer::Reply::empty(204);
+    });
+    startService(configFor(m_server->serverPort()));
+    QTRY_COMPARE(m_service->nextDelayMs(), qint64(120000));
+    const auto requests = m_server->requests.size();
+    m_service->setActivePlan(kFinalA);
+    m_service->pollNow();
+    QSignalSpy answered(m_service.get(), &PlannerSyncService::proposalAnswered);
+    m_service->answerProposal(kProposal, true);
+    QTRY_COMPARE(answered.size(), 1);
+    QCOMPARE(answered.first().at(2).value<PlannerSyncService::AnswerOutcome>(),
+             PlannerSyncService::AnswerOutcome::NotDelivered);
+    QTest::qWait(100);
+    QCOMPARE(m_server->requests.size(), requests);
 }
 
 void PlannerSyncTest::serverErrorsBackOffAndRecover()
@@ -757,6 +784,12 @@ void PlannerSyncTest::proposalAcceptSwitchesOnlyAfterConfirmation()
     QVERIFY(f.dialog());
     QVERIFY(f.activeFile().isEmpty());
 
+    answerStatus = 200;
+    QTest::mouseClick(accept, Qt::LeftButton);
+    QVERIFY(answered.wait(10000));
+    QVERIFY(f.dialog());
+    QVERIFY(f.activeFile().isEmpty());
+
     // Delivered (204): switch, then report the new active plan.
     answerStatus = 204;
     const int statusBefore = m_server->requestsFor("POST", "/api/hmi/v1/status").size();
@@ -829,6 +862,48 @@ void PlannerSyncTest::proposalConfirmedWhileRunningDoesNotSwitch()
     f.window.reset();
 }
 
+void PlannerSyncTest::localSelectionCannotSwitchWhileRunningOrFallBackToAnotherFile()
+{
+    qputenv("MULTIPACK_DISABLE_ROBOT_STATUS_MONITOR", "1");
+    m_server->setHandler([](const FakePlannerServer::Request& r) {
+        if (r.path.endsWith("/finals")) return FakePlannerServer::Reply::json(200, finalsBody({}));
+        return FakePlannerServer::Reply::empty(204);
+    });
+    WindowFixture f;
+    QVERIFY(f.start(m_server->serverPort()));
+    for (const auto& name : {"Active.rob", "Local933.rob", "ZZCopy-Local933.rob"}) {
+        QCOMPARE(f.database.savePaletteData(testhelpers::makeSamplePaletteData(name)),
+                 multipack::database::SaveResult::Inserted);
+    }
+    auto* list = f.window->findChild<QListWidget*>("plannerFinalsList");
+    auto* load = f.window->findChild<QPushButton*>("plannerLoadButton");
+    auto* input = f.window->findChild<QLineEdit*>("EingabePallettenplan");
+    auto* direct = f.window->findChild<QPushButton*>("LadePallettenplan");
+    QVERIFY(list && load && input && direct);
+    f.robot(multipack::robot::ProgramState::Stopped);
+    input->setText("Active");
+    direct->click();
+    QCOMPARE(f.activeFile(), QString("Active.rob"));
+    const auto rows = list->findItems("Local933", Qt::MatchStartsWith);
+    QCOMPARE(rows.size(), 1);
+    list->setCurrentItem(rows.first());
+    QVERIFY(load->isEnabled());
+    input->setText("Local933");
+    for (auto state : {multipack::robot::ProgramState::Playing, multipack::robot::ProgramState::Paused}) {
+        f.robot(state);
+        load->click();
+        emit list->itemDoubleClicked(list->currentItem());
+        direct->click();
+        QCOMPARE(f.activeFile(), QString("Active.rob"));
+    }
+    f.robot(multipack::robot::ProgramState::Stopped);
+    const QSignalBlocker stale(&f.database);
+    QVERIFY(f.database.deletePalette("Local933.rob"));
+    load->click();
+    QCOMPARE(f.activeFile(), QString("Active.rob"));
+    QVERIFY(f.window->findChild<QLabel*>("plannerSelectionLabel")->text().contains("nicht mehr verfügbar"));
+}
+
 void PlannerSyncTest::manualLoadBlockedWhileProgramRuns()
 {
     qputenv("MULTIPACK_DISABLE_ROBOT_STATUS_MONITOR", "1");
@@ -850,6 +925,16 @@ void PlannerSyncTest::manualLoadBlockedWhileProgramRuns()
     list->setCurrentRow(0);
     QVERIFY(load->isEnabled());
 
+    auto* input = f.window->findChild<QLineEdit*>("EingabePallettenplan");
+    auto* direct = f.window->findChild<QPushButton*>("LadePallettenplan");
+    QVERIFY(input && direct);
+    input->setText("planner:" + kFinalA);
+    for (auto state : {multipack::robot::ProgramState::Playing, multipack::robot::ProgramState::Paused}) {
+        f.robot(state);
+        direct->click();
+        QVERIFY(f.activeFile().isEmpty());
+    }
+
     // Program running (or paused): neither the button nor a double-click switches.
     f.robot(multipack::robot::ProgramState::Playing);
     QTest::mouseClick(load, Qt::LeftButton);
@@ -858,6 +943,12 @@ void PlannerSyncTest::manualLoadBlockedWhileProgramRuns()
     f.robot(multipack::robot::ProgramState::Paused);
     QTest::mouseClick(load, Qt::LeftButton);
     QVERIFY(f.activeFile().isEmpty());
+
+    f.service.setConfig({}, f.dir.path());
+    QCOMPARE(list->count(), 1);
+    QVERIFY(f.window->findChild<QWidget*>("navQrCode")->isHidden());
+    QCOMPARE(f.database.savePaletteData(testhelpers::makeSamplePaletteData(
+                 multipack::planner::plannerPaletteFileName(kFinalA))), multipack::database::SaveResult::Error);
 
     // Stopped: the operator's load switches.
     f.robot(multipack::robot::ProgramState::Stopped);
@@ -1398,10 +1489,10 @@ void PlannerSyncTest::qrCodeLivesInItsOwnTab()
     QVERIFY(qrState->text().contains(QStringLiteral("Online")));
 
     // Removing the configuration removes the tab and leaves the page; the
-    // planner plans leave the plan library.
+    // downloaded plan remains available offline.
     f.service.setConfig(PlannerConfig(), f.dir.path());
     QTRY_VERIFY(!qrTab->isVisible());
-    QCOMPARE(f.window->findChild<QListWidget*>(QStringLiteral("plannerFinalsList"))->count(), 0);
+    QCOMPARE(f.window->findChild<QListWidget*>(QStringLiteral("plannerFinalsList"))->count(), 1);
     QCOMPARE(stack->currentWidget(), mainPage);
     QVERIFY(qrCode->text().isEmpty());
     f.window.reset();

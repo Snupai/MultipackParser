@@ -8,6 +8,7 @@
 
 #include <QDebug>
 #include <QFile>
+#include <QSaveFile>
 #include <QJsonDocument>
 #include <QCryptographicHash>
 #include <QStandardPaths>
@@ -137,7 +138,13 @@ bool SettingsManager::save(const QString& path)
 
     QJsonDocument doc(m_settings);
 
-    QFile file(filePath);
+    const QFileInfo targetInfo(filePath);
+    if (!QDir().mkpath(targetInfo.absolutePath())) {
+        qWarning() << "Cannot create settings directory:" << targetInfo.absolutePath();
+        return false;
+    }
+
+    QSaveFile file(filePath);
     if (!file.open(QIODevice::WriteOnly)) {
         qWarning() << "Cannot open settings file for writing:" << filePath;
         return false;
@@ -148,13 +155,14 @@ bool SettingsManager::save(const QString& path)
     if (!value(QStringLiteral("planner.token")).toString().isEmpty()
         && !file.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner)) {
         qWarning() << "Could not restrict permissions of settings file:" << filePath;
+        file.cancelWriting();
+        return false;
     }
 
     QByteArray data = doc.toJson(QJsonDocument::Indented);
     qint64 bytesWritten = file.write(data);
-    file.close();
 
-    if (bytesWritten != data.size()) {
+    if (bytesWritten != data.size() || !file.commit()) {
         qWarning() << "Failed to write complete settings file:" << filePath
                    << "- wrote" << bytesWritten << "of" << data.size() << "bytes";
         return false;

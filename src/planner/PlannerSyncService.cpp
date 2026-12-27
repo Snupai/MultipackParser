@@ -96,6 +96,7 @@ void PlannerSyncService::setConfig(const PlannerConfig& config, const QString& w
     const bool targetChanged = validated.config.serverUrl != m_config.serverUrl
         || validated.config.hmiId != m_config.hmiId;
 
+    if (targetChanged || validated.config.token != m_config.token) m_retryDeadline = QDeadlineTimer();
     m_config = validated.config;
     m_configured = true;
 
@@ -190,6 +191,14 @@ void PlannerSyncService::sendRequest(const QByteArray& verb, const QString& path
                                      int timeoutMs)
 {
     const QUrl url = m_config.apiUrl(path);
+    if (!m_retryDeadline.hasExpired()) {
+        // A parallel status/answer can throttle an already running download cycle.
+        Response deferred;
+        deferred.networkError = true;
+        deferred.errorString = QStringLiteral("planner retry pending");
+        QTimer::singleShot(0, this, [callback, deferred]() { callback(deferred); });
+        return;
+    }
     if (!m_configured || !isSecureTransport(url)) {
         // The token must never leave over plain HTTP to a remote host.
         Response refused;
@@ -257,6 +266,17 @@ void PlannerSyncService::sendRequest(const QByteArray& verb, const QString& path
             response.networkError = true;
             response.errorString = QStringLiteral("cancelled");
             response.httpStatus = 0;
+        } else if (response.classify() == ResponseClass::NotAuthorized
+                   || response.classify() == ResponseClass::RateLimited) {
+            const bool unauthorized = response.classify() == ResponseClass::NotAuthorized;
+            const qint64 delay = unauthorized ? m_backoff.onNotAuthorized()
+                : m_backoff.onRateLimited(parseRetryAfterMs(response.retryAfter, QDateTime::currentDateTimeUtc()));
+            if (delay > m_retryDeadline.remainingTime()) m_retryDeadline.setRemainingTime(delay);
+            if (unauthorized) {
+                clearProposal();
+                setState(ConnectionState::NotAuthorized);
+            }
+            if (m_autoSchedule) scheduleNext(m_retryDeadline.remainingTime());
         }
         callback(response);
     });
@@ -265,6 +285,10 @@ void PlannerSyncService::sendRequest(const QByteArray& verb, const QString& path
 void PlannerSyncService::startCycle()
 {
     if (!m_configured || m_cycleRunning) {
+        return;
+    }
+    if (!m_retryDeadline.hasExpired()) {
+        if (m_autoSchedule) scheduleNext(m_retryDeadline.remainingTime());
         return;
     }
     m_cycleRunning = true;
@@ -534,33 +558,22 @@ void PlannerSyncService::onProposalResponse(const Response& response)
 void PlannerSyncService::finishCycle(bool success, const Response* failure)
 {
     m_cycleRunning = false;
-    qint64 delay = SyncBackoff::POLL_INTERVAL_MS;
-
-    if (success) {
+    qint64 delay;
+    if (!m_retryDeadline.hasExpired()) {
+        // A concurrent success must not reset a server-imposed wait.
+        delay = m_retryDeadline.remainingTime();
+        success = false;
+    } else if (success) {
         m_lastSuccess = QDateTime::currentDateTimeUtc();
         delay = m_backoff.onSuccess();
         setState(ConnectionState::Online);
         maybeSendStatus();
     } else {
-        const ResponseClass cls = failure ? failure->classify() : ResponseClass::TransientError;
         const QString reason = failure
             ? describeFailure(failure->httpStatus, failure->errorString, failure->errorCode())
             : QStringLiteral("invalid response");
-        switch (cls) {
-            case ResponseClass::NotAuthorized:
-                delay = m_backoff.onNotAuthorized();
-                clearProposal();
-                setState(ConnectionState::NotAuthorized);
-                break;
-            case ResponseClass::RateLimited:
-                delay = m_backoff.onRateLimited(
-                    parseRetryAfterMs(failure->retryAfter, QDateTime::currentDateTimeUtc()));
-                break;
-            default:
-                delay = m_backoff.onTransientFailure();
-                setState(ConnectionState::Offline);
-                break;
-        }
+        delay = m_backoff.onTransientFailure();
+        setState(ConnectionState::Offline);
         qCWarning(plannerLog) << "Planner sync failed:" << reason << "- next attempt in" << delay / 1000 << "s";
     }
 
@@ -585,9 +598,7 @@ void PlannerSyncService::setActivePlan(const QString& finalId)
     // Report even when the id is unchanged: the operator switched (reloaded).
     m_activeFinalId = finalId;
     m_statusDirty = true;
-    if (m_configured && m_state != ConnectionState::NotAuthorized && !m_statusInFlight) {
-        sendStatus();
-    }
+    maybeSendStatus();
 }
 
 void PlannerSyncService::maybeSendStatus()
@@ -603,6 +614,7 @@ void PlannerSyncService::maybeSendStatus()
 
 void PlannerSyncService::sendStatus()
 {
+    if (!m_retryDeadline.hasExpired()) return;
     QString sha;
     if (!m_activeFinalId.isEmpty()) {
         const auto stored = m_store.find(m_activeFinalId);
@@ -632,10 +644,6 @@ void PlannerSyncService::sendStatus()
                         qCWarning(plannerLog) << "Planner status report failed:"
                                               << describeFailure(response.httpStatus, response.errorString,
                                                                  response.errorCode());
-                    }
-                    if (cls == ResponseClass::NotAuthorized) {
-                        clearProposal();
-                        setState(ConnectionState::NotAuthorized);
                     }
                     emit statusReported(ok);
                     if (ok && m_statusDirty) {
@@ -680,15 +688,12 @@ void PlannerSyncService::answerProposal(const QString& proposalId, bool accepted
                     AnswerOutcome outcome = AnswerOutcome::NotDelivered;
                     switch (response.classify()) {
                         case ResponseClass::Ok:
-                            outcome = response.httpStatus == 204 || response.httpStatus == 200
+                            outcome = response.httpStatus == 204
                                 ? AnswerOutcome::Confirmed : AnswerOutcome::NotDelivered;
                             break;
                         case ResponseClass::Conflict:
                         case ResponseClass::NotFound:
                             outcome = AnswerOutcome::Closed;
-                            break;
-                        case ResponseClass::NotAuthorized:
-                            setState(ConnectionState::NotAuthorized);
                             break;
                         default:
                             break;

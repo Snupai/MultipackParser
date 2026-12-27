@@ -44,6 +44,7 @@
 #include <QSignalBlocker>
 #include <QStyle>
 #include <QTabWidget>
+#include <QStorageInfo>
 #include <QTimer>
 #include <QVBoxLayout>
 #include <QVector>
@@ -72,12 +73,6 @@ QString loadErrorText(const QString& loadError)
 QString formatMarkedAt(const QDateTime& markedAt)
 {
     return markedAt.isValid() ? markedAt.toLocalTime().toString(QStringLiteral("dd.MM.yy HH:mm")) : QString();
-}
-
-QString resolveAgainstWorkingDir(const QString& path)
-{
-    const QFileInfo info(path);
-    return info.isAbsolute() ? info.absoluteFilePath() : QDir::current().absoluteFilePath(path);
 }
 
 } // namespace
@@ -269,7 +264,7 @@ void MainWindow::updatePlannerSelection()
         return;
     }
     const auto data = loadable && m_database ? m_database->loadPaletteData(fileName) : std::nullopt;
-    if (data.has_value()) {
+    if (data && data->metadata.fileName == fileName) {
         updateVisualizationFromPaletteData(*data);
     } else if (m_visualizationWidget) {
         m_visualizationWidget->setVisualizationData(VisualPalette());
@@ -299,7 +294,6 @@ void MainWindow::refreshPlannerList()
     QVector<Entry> entries;
 
     const QString activeFile = m_state ? m_state->currentFileName() : m_currentPaletteFile;
-    const bool plannerConfigured = m_plannerSync && m_plannerSync->isConfigured();
     // Package size filter. The database answers it for the local plans (names
     // without ".rob"), asked on every rebuild because the plans change; a planner
     // plan is compared by its stored size and has none until it is stored.
@@ -333,7 +327,7 @@ void MainWindow::refreshPlannerList()
     int failedCount = 0;
     QString hint;
     m_newVersionFinalId.clear();
-    if (plannerConfigured) {
+    if (m_plannerSync) {
         const planner::PlanListView view = planner::buildPlanList(
             m_plannerSync->store().finals(), currentActiveFinalId(), QDateTime::currentDateTimeUtc());
         if (view.newVersion) {
@@ -447,7 +441,6 @@ void MainWindow::refreshPlannerList()
             }
         }
     }
-    m_plannerRowsShown = plannerConfigured;
 
     m_plannerList->setVisible(anyShown);
     ui->planListEmptyLabel->setVisible(!anyShown);
@@ -468,11 +461,8 @@ void MainWindow::updatePlannerConnectionState()
     if (!configured && ui->stackedWidget->currentIndex() == PAGE_QR_CODE) {
         showMainMenu();
     }
-    // Planner plans come and go with the configuration.
+    // Cached rows stay selectable after removing the configuration.
     m_plannerStateLabel->setVisible(configured);
-    if (configured != m_plannerRowsShown) {
-        refreshPlannerList();
-    }
     updatePlannerSettingsTab();
     if (!configured) {
         if (m_plannerQr) {
@@ -541,26 +531,21 @@ void MainWindow::onPlannerLoadClicked()
         refuse(QStringLiteral("Bitte Plan auswählen"));
         return;
     }
-    const QString finalId = items.first()->data(ROLE_FINAL_ID).toString();
-    if (finalId.isEmpty()) {
-        // USB plan: loaded by name, as from the plan input on "Betrieb".
-        ui->EingabePallettenplan->setText(items.first()->data(FinalsRole::Name).toString());
-        showMainMenu();
-        onLoadPaletteClicked();
-        return;
-    }
-    // Never switch to a planner plan while a program runs. An unknown robot
-    // state does not block a manual load (robot off, operator at the machine),
-    // unlike a Planvorschlag.
-    const planner::SwitchPermission permission = currentSwitchPermission();
+    const auto permission = currentSwitchPermission();
     if (permission == planner::SwitchPermission::ProgramRunning) {
         refuse(switchPermissionText(permission));
         return;
     }
-    const auto data = m_database->loadPaletteData(planner::plannerPaletteFileName(finalId));
-    if (!data.has_value()) {
-        refuse(QStringLiteral("Plan wird noch vom Planer geladen"));
+    const QString fileName = items.first()->data(FinalsRole::FileName).toString();
+    const auto data = m_database->loadPaletteData(fileName);
+    // Free text supports partial matches. A selected row must resolve to that exact file.
+    if (!data || data->metadata.fileName != fileName) {
+        refuse(tr("Der ausgewählte Plan ist nicht mehr verfügbar."));
         return;
+    }
+    if (items.first()->data(ROLE_FINAL_ID).toString().isEmpty()) {
+        const QSignalBlocker blocker(ui->EingabePallettenplan);
+        ui->EingabePallettenplan->setText(items.first()->data(FinalsRole::Name).toString());
     }
     applyLoadedPalette(*data, paletteDisplayName(data->metadata.fileName));
     // Back to the operating page with the plan loaded.
@@ -938,9 +923,18 @@ void MainWindow::onPlannerImportClicked()
     }
 
     QString usbDir = m_usbMonitor ? m_usbMonitor->getUsbPath() : m_settings->usbPath();
-    usbDir = resolveAgainstWorkingDir(usbDir);
+    usbDir = config::Defaults::resolveDataPath(usbDir);
 
-    const QStringList files = planner::findConfigFiles(usbDir);
+    QStringList files = planner::findConfigFiles(usbDir);
+    // The supervised HMI copies only .rob files. Read credentials directly from the stick.
+    for (const auto& volume : QStorageInfo::mountedVolumes()) {
+        const auto root = volume.rootPath();
+        if (volume.isReady() && (root.startsWith("/media/") || root.startsWith("/run/media/")
+                                 || root.startsWith("/mnt/"))) {
+            files.append(planner::findConfigFiles(root));
+        }
+    }
+    files.removeDuplicates();
     if (files.isEmpty()) {
         QMessageBox::warning(this, QStringLiteral("Planer-Konfiguration"),
                              QStringLiteral("Keine Konfigurationsdatei (hmi-*.json) auf dem USB-Stick gefunden:\n%1")
@@ -952,7 +946,7 @@ void MainWindow::onPlannerImportClicked()
     if (files.size() > 1) {
         QStringList names;
         for (const QString& file : files) {
-            names.append(QFileInfo(file).fileName());
+            names.append(file);
         }
         bool ok = false;
         const QString name = QInputDialog::getItem(this, QStringLiteral("Planer-Konfiguration"),
@@ -963,21 +957,23 @@ void MainWindow::onPlannerImportClicked()
         chosen = files.at(names.indexOf(name));
     }
 
-    const planner::ImportResult result = planner::importFromFile(chosen, QDir::currentPath());
+    const planner::ImportResult result = planner::importFromFile(chosen, config::Defaults::dataDirectory());
     if (!result.ok) {
         QMessageBox::warning(this, QStringLiteral("Planer-Konfiguration"),
                              QStringLiteral("Import fehlgeschlagen: %1").arg(result.error));
         return;
     }
 
+    const auto previous = planner::loadFromSettings(*m_settings);
     planner::storeInSettings(*m_settings, result.config);
     if (!m_settings->save()) {
+        planner::storeInSettings(*m_settings, previous);
         QMessageBox::warning(this, QStringLiteral("Planer-Konfiguration"),
                              QStringLiteral("Einstellungen konnten nicht gespeichert werden."));
         return;
     }
 
-    m_plannerSync->setConfig(result.config, QDir::currentPath());
+    m_plannerSync->setConfig(result.config, config::Defaults::dataDirectory());
     updatePlannerConnectionState();
     refreshPlannerList();
 
@@ -998,11 +994,14 @@ void MainWindow::onPlannerRemoveClicked()
                                        "Bereits geladene Pläne bleiben erhalten."))) {
         return;
     }
+    const auto previous = planner::loadFromSettings(*m_settings);
     planner::clearFromSettings(*m_settings);
     if (!m_settings->save()) {
-        qWarning() << "Planner: settings could not be saved after removing the configuration";
+        planner::storeInSettings(*m_settings, previous);
+        QMessageBox::warning(this, tr("Planer-Konfiguration"), tr("Konfiguration konnte nicht entfernt werden."));
+        return;
     }
-    m_plannerSync->setConfig(planner::PlannerConfig(), QDir::currentPath());
+    m_plannerSync->setConfig(planner::PlannerConfig(), config::Defaults::dataDirectory());
     closeProposalDialog();
     m_pendingProposal.reset();
     updatePlannerConnectionState();

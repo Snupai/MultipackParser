@@ -149,7 +149,13 @@ void XmlRpcServer::setDatabaseManager(database::DatabaseManager* db)
 
 void XmlRpcServer::setGlobalState(core::GlobalState* state)
 {
+    if (m_state == state) return;
+    if (m_state) disconnect(m_state, nullptr, this, nullptr);
     m_state = state;
+    m_requestedFileName.clear();
+    if (m_state) {
+        connect(m_state, &core::GlobalState::fileChanged, this, [this] { m_requestedFileName.clear(); });
+    }
 }
 
 void XmlRpcServer::registerStandardMethods()
@@ -201,9 +207,8 @@ void XmlRpcServer::registerStandardMethods()
         QString articleNumber = params[0].toString();
         QString filename = articleNumber + ".rob";
         qCDebug(serverLog) << "RPC: UR_SetFileName -" << filename;
-        if (m_state) {
-            m_state->setCurrentFileName(filename);
-        }
+        // A request may be an alias. Only a successful lookup identifies the new plan.
+        m_requestedFileName = filename;
         return RpcValue(filename);
     });
 
@@ -216,12 +221,15 @@ void XmlRpcServer::registerStandardMethods()
             return RpcValue(1);
         }
 
-        const QString fileName = m_state->currentFileName();
+        const QString activeFile = m_state->currentFileName();
+        const QString fileName = m_requestedFileName.isEmpty() ? activeFile : m_requestedFileName;
+        m_requestedFileName.clear();
         if (fileName.isEmpty()) {
             qCWarning(serverLog) << "UR_ReadDataFromUsbStick: no file selected";
             return RpcValue(1);
         }
 
+        const int startLayer = m_state->startLayer();
         m_state->clear();
 
         auto data = m_database->loadPaletteData(fileName);
@@ -230,7 +238,7 @@ void XmlRpcServer::registerStandardMethods()
             return RpcValue(1);
         }
 
-        m_state->applyPaletteData(*data);
+        m_state->applyPaletteData(*data, data->metadata.fileName == activeFile ? startLayer : 1);
         emit paletteDataLoaded(data->metadata.fileName);
         return RpcValue(0);
     });
@@ -859,7 +867,8 @@ RpcValue XmlRpcServer::callMethod(const QString& name, const QVector<RpcValue>& 
 
 bool XmlRpcServer::isReady() const
 {
-    return m_state && m_state->hasLoadedData();
+    return m_state && m_state->hasLoadedData()
+        && (m_requestedFileName.isEmpty() || m_requestedFileName == m_state->currentFileName());
 }
 
 bool XmlRpcServer::isReadinessExemptMethod(const QString& name) const

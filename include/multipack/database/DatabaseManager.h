@@ -14,6 +14,7 @@
 #include <optional>
 
 namespace multipack {
+namespace planner { class PlannerStore; }
 namespace database {
 
 /**
@@ -216,6 +217,8 @@ signals:
     void dataChanged();
 
 private:
+    friend class planner::PlannerStore;
+    SaveResult writePaletteData(const PaletteData& data);
     /**
      * @brief Get metadata ID for a file
      */

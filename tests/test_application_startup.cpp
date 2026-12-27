@@ -3,6 +3,7 @@
 #include "multipack/config/SettingsManager.h"
 #include "multipack/core/AppInitializer.h"
 #include "multipack/core/Application.h"
+#include "multipack/system/AutoUpdater.h"
 #include "multipack/network/XmlRpcServer.h"
 
 #include <QCoreApplication>
@@ -32,6 +33,8 @@ void ApplicationStartupTest::xmlRpcServerAutoStartsWithoutUiClick()
     QVERIFY(tempDir.isValid());
     QVERIFY(QDir(tempDir.path()).mkpath("usb"));
 
+    qputenv("MULTIPACK_PLAN_DIR", tempDir.filePath("usb").toUtf8());
+    qputenv("MULTIPACK_USB_UPDATE_DIR", tempDir.filePath("stick").toUtf8());
     SettingsManager settings;
     settings.resetToDefaults();
     const quint16 port = testhelpers::findFreePort();
@@ -39,7 +42,10 @@ void ApplicationStartupTest::xmlRpcServerAutoStartsWithoutUiClick()
     settings.setXmlRpcAutoStart(true);
     settings.setRobotIp(QString());
     settings.setDatabasePath(tempDir.filePath("palettes.db"));
+#ifdef Q_OS_WIN
     settings.setUsbPath(tempDir.filePath("usb"));
+#endif
+    QCOMPARE(settings.usbPath(), tempDir.filePath("usb"));
     QVERIFY(settings.save(tempDir.filePath("settings.json")));
 
     const QString oldCurrentPath = QDir::currentPath();
@@ -47,6 +53,7 @@ void ApplicationStartupTest::xmlRpcServerAutoStartsWithoutUiClick()
 
     QVERIFY(app->initialize());
     QVERIFY(app->initializer() != nullptr);
+    QCOMPARE(app->initializer()->autoUpdater()->usbUpdatePath(), tempDir.filePath("stick"));
     auto* server = app->initializer()->xmlRpcServer();
     QVERIFY(server != nullptr);
     QVERIFY(server->isRunning());
@@ -57,6 +64,8 @@ void ApplicationStartupTest::xmlRpcServerAutoStartsWithoutUiClick()
     QVERIFY(socket.waitForConnected(5000));
     socket.disconnectFromHost();
 
+    qunsetenv("MULTIPACK_PLAN_DIR");
+    qunsetenv("MULTIPACK_USB_UPDATE_DIR");
     QVERIFY(QDir::setCurrent(oldCurrentPath));
 }
 

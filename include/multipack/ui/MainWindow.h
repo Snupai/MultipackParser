@@ -1,3 +1,4 @@
+#include "multipack/system/WifiSsidProbe.h"
 /**
  * @file MainWindow.h
  * @brief Main application window using Qt Designer UI
@@ -193,6 +194,7 @@ private slots:
     void onStatusChanged(const QString& message, message::StatusType type);
 
 private:
+    void showUpdateMessage(const QString& message);
     void setupConnections();
     void setupNavigation();
     void applyResourceIcons();
@@ -209,6 +211,7 @@ private:
     void maybeStartRobotStatusMonitor();
     void stopRobotStatusMonitor();
     void setupStatusTab();
+    void refreshNetworkStatus();
     void onStatusDetailsUpdated(const QString& polyscopeVersion,
                                 const QString& serialNumber,
                                 const QString& loadedProgram);
@@ -308,8 +311,16 @@ private:
     QWidget* m_centralWidget = nullptr;
     QTimer* m_zwischenlageTimer = nullptr;
     QTimer* m_paletteClearTimer = nullptr;
+    system::WifiSsidProbe* m_wifiSsidProbe = nullptr;
+    QTimer* m_networkStatusTimer = nullptr;
     NotificationPopup* m_zwischenlagePopup = nullptr;
     VisualizationWidget* m_visualizationWidget = nullptr;
+    QLabel* m_statusHostname = nullptr;
+    QLabel* m_statusEth0Ip = nullptr;
+    QLabel* m_statusWlan0Ip = nullptr;
+    QLabel* m_statusWifiSsid = nullptr;
+    QLabel* m_statusTailscaleState = nullptr;
+    QLabel* m_statusTailscaleIp = nullptr;
     QLabel* m_statusRobotIp = nullptr;
     QLabel* m_statusConnection = nullptr;
     QLabel* m_statusRobotMode = nullptr;
@@ -329,7 +340,6 @@ private:
     QLabel* m_plannerStateLabel = nullptr;
     QLabel* m_plannerHintLabel = nullptr;
     QLabel* m_plannerBadge = nullptr;       ///< Count on the "Pläne" tab
-    bool m_plannerRowsShown = false;        ///< The list currently includes planner plans
     QString m_selectedPlanKey;              ///< Last previewed selection of the plan list (file name and availability)
     bool m_planFilterActive = false;        ///< Package size filter of the plan list
     int m_planFilterLength = 0;             ///< 0 = any

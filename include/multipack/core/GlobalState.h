@@ -331,7 +331,7 @@ public:
     void loadFromRobFileData(const system::RobFileData& data);
 
     /** @brief Load data from database palette structure */
-    void applyPaletteData(const database::PaletteData& data);
+    void applyPaletteData(const database::PaletteData& data, int startLayer = 1);
 
     /** @brief Clear all state to defaults */
     void clear();
