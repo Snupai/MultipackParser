@@ -448,14 +448,10 @@ void PlannerSyncService::onProposalResponse(const Response& response)
         finishCycle(false, &response);
         return;
     }
-    // The server may have recorded the answer but lost the POST response.
-    // Keep the operator's retry available until the answer endpoint confirms or closes it.
-    if (m_answerPending) {
-        finishCycle(true);
-        return;
-    }
     if (response.httpStatus == 204) {
-        clearProposal();
+        // An empty poll is ambiguous after a lost answer. Keep the retry
+        // available, but a new proposal ID below supersedes the old one.
+        if (!m_answerPending) clearProposal();
         finishCycle(true);
         return;
     }
@@ -471,14 +467,10 @@ void PlannerSyncService::onProposalResponse(const Response& response)
         return;
     }
 
+    if (m_proposal && m_proposal->id != proposal->id) clearProposal();
     auto publish = [this](const Proposal& p) {
         if (m_proposal && m_proposal->id == p.id) {
             return;
-        }
-        if (m_proposal) {
-            const QString previous = m_proposal->id;
-            m_proposal.reset();
-            emit proposalCleared(previous);
         }
         m_proposal = p;
         qCInfo(plannerLog) << "Planner proposal open:" << p.id << "final" << p.finalId;

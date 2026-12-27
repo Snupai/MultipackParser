@@ -533,16 +533,16 @@ void MainWindow::onPlannerLoadClicked()
         refuse(QStringLiteral("Bitte Plan auswählen"));
         return;
     }
-    const auto permission = switchPermissionForLoad();
-    if (permission == planner::SwitchPermission::ProgramRunning) {
-        refuse(switchPermissionText(permission));
-        return;
-    }
     const QString fileName = items.first()->data(FinalsRole::FileName).toString();
     const auto data = m_database->loadPaletteData(fileName);
     // Free text supports partial matches. A selected row must resolve to that exact file.
     if (!data || data->metadata.fileName != fileName) {
         refuse(tr("Der ausgewählte Plan ist nicht mehr verfügbar."));
+        return;
+    }
+    const auto permission = switchPermissionForLoad();
+    if (permission == planner::SwitchPermission::ProgramRunning) {
+        refuse(switchPermissionText(permission));
         return;
     }
     if (items.first()->data(ROLE_FINAL_ID).toString().isEmpty()) {
