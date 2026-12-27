@@ -63,12 +63,6 @@ QString formatMarkedAt(const QDateTime& markedAt)
     return markedAt.isValid() ? markedAt.toLocalTime().toString(QStringLiteral("dd.MM.yy HH:mm")) : QString();
 }
 
-QString resolveAgainstWorkingDir(const QString& path)
-{
-    const QFileInfo info(path);
-    return info.isAbsolute() ? info.absoluteFilePath() : QDir::current().absoluteFilePath(path);
-}
-
 } // namespace
 
 QString MainWindow::paletteDisplayName(const QString& fileName) const
@@ -734,7 +728,7 @@ void MainWindow::onPlannerImportClicked()
     }
 
     QString usbDir = m_usbMonitor ? m_usbMonitor->getUsbPath() : m_settings->usbPath();
-    usbDir = resolveAgainstWorkingDir(usbDir);
+    usbDir = config::Defaults::resolveDataPath(usbDir);
 
     QStringList files = planner::findConfigFiles(usbDir);
     // The supervised HMI copies only .rob files. Read credentials directly from the stick.
@@ -768,7 +762,7 @@ void MainWindow::onPlannerImportClicked()
         chosen = files.at(names.indexOf(name));
     }
 
-    const planner::ImportResult result = planner::importFromFile(chosen, QDir::currentPath());
+    const planner::ImportResult result = planner::importFromFile(chosen, config::Defaults::dataDirectory());
     if (!result.ok) {
         QMessageBox::warning(this, QStringLiteral("Planer-Konfiguration"),
                              QStringLiteral("Import fehlgeschlagen: %1").arg(result.error));
@@ -784,7 +778,7 @@ void MainWindow::onPlannerImportClicked()
         return;
     }
 
-    m_plannerSync->setConfig(result.config, QDir::currentPath());
+    m_plannerSync->setConfig(result.config, config::Defaults::dataDirectory());
     updatePlannerConnectionState();
     refreshPlannerList();
 
@@ -813,7 +807,7 @@ void MainWindow::onPlannerRemoveClicked()
         QMessageBox::warning(this, tr("Planer-Konfiguration"), tr("Konfiguration konnte nicht entfernt werden."));
         return;
     }
-    m_plannerSync->setConfig(planner::PlannerConfig(), QDir::currentPath());
+    m_plannerSync->setConfig(planner::PlannerConfig(), config::Defaults::dataDirectory());
     closeProposalDialog();
     m_pendingProposal.reset();
     updatePlannerConnectionState();

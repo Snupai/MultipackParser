@@ -1,3 +1,4 @@
+#include "multipack/system/WifiSsidProbe.h"
 /**
  * @file MainWindow.cpp
  * @brief Implementation of main window using Qt Designer UI
@@ -29,13 +30,17 @@
 #include <QApplication>
 #include <QScreen>
 #include <QFileDialog>
+#include <QInputDialog>
 #include <QMessageBox>
 #include <QDateTime>
+#include <QHostInfo>
+#include <QNetworkInterface>
 #include <QCompleter>
 #include <QAbstractItemView>
 #include <QDebug>
 #include <QFileInfo>
 #include <QFontMetrics>
+#include <QFont>
 #include <QIcon>
 #include <QPixmap>
 #include <QCloseEvent>
@@ -85,6 +90,23 @@ QString palettePlanItemFileName(QListWidgetItem* item)
     const QString storedName = item->data(Qt::UserRole).toString().trimmed();
     return storedName.isEmpty() ? item->text().trimmed() : storedName;
 }
+
+QString ipv4ForInterface(const QString& interfaceName)
+{
+    const QNetworkInterface iface = QNetworkInterface::interfaceFromName(interfaceName);
+    if (!iface.isValid() || !(iface.flags() & QNetworkInterface::IsUp)) {
+        return QStringLiteral("-");
+    }
+
+    for (const QNetworkAddressEntry& entry : iface.addressEntries()) {
+        const QHostAddress address = entry.ip();
+        if (address.protocol() == QAbstractSocket::IPv4Protocol && !address.isLoopback()) {
+            return address.toString();
+        }
+    }
+    return QStringLiteral("-");
+}
+
 } // namespace
 
 MainWindow::MainWindow(QWidget* parent)
@@ -327,6 +349,11 @@ void MainWindow::setXmlRpcServer(network::XmlRpcServer* server)
         connect(m_xmlRpcServer, &network::XmlRpcServer::paletteDataLoaded,
                 this, [this](const QString& fileName) {
                     qInfo() << "MainWindow - robot loaded palette plan:" << fileName;
+                    if (m_state) {
+                        const QSignalBlocker blocker(ui->EingabeStartlage);
+                        ui->EingabeStartlage->setMaximum(qMax(1, m_state->numberOfLayers()));
+                        ui->EingabeStartlage->setValue(m_state->startLayer());
+                    }
                     incrementUseCycleCount();
                 });
         setServerRunning(m_xmlRpcServer->isRunning());
@@ -662,6 +689,12 @@ void MainWindow::setupStatusTab()
     form->setLabelAlignment(Qt::AlignRight);
     form->setFormAlignment(Qt::AlignTop);
 
+    m_statusHostname = new QLabel("-", statusWidget);
+    m_statusEth0Ip = new QLabel("-", statusWidget);
+    m_statusWlan0Ip = new QLabel("-", statusWidget);
+    m_statusWifiSsid = new QLabel("-", statusWidget);
+    m_statusTailscaleState = new QLabel("-", statusWidget);
+    m_statusTailscaleIp = new QLabel("-", statusWidget);
     m_statusRobotIp = new QLabel("-", statusWidget);
     m_statusConnection = new QLabel("-", statusWidget);
     m_statusRobotMode = new QLabel("-", statusWidget);
@@ -672,6 +705,23 @@ void MainWindow::setupStatusTab()
     m_statusSerialNumber = new QLabel("-", statusWidget);
     m_statusLoadedProgram = new QLabel("-", statusWidget);
 
+    auto* networkHeader = new QLabel(tr("Raspberry Pi / Netzwerk"), statusWidget);
+    QFont networkHeaderFont = networkHeader->font();
+    networkHeaderFont.setBold(true);
+    networkHeader->setFont(networkHeaderFont);
+    form->addRow(networkHeader);
+    form->addRow(tr("Hostname:"), m_statusHostname);
+    form->addRow(tr("eth0 IP:"), m_statusEth0Ip);
+    form->addRow(tr("wlan0 IP:"), m_statusWlan0Ip);
+    form->addRow(tr("WLAN SSID:"), m_statusWifiSsid);
+    form->addRow(tr("Tailscale:"), m_statusTailscaleState);
+    form->addRow(tr("Tailscale IP:"), m_statusTailscaleIp);
+
+    auto* robotHeader = new QLabel(tr("Roboter"), statusWidget);
+    QFont robotHeaderFont = robotHeader->font();
+    robotHeaderFont.setBold(true);
+    robotHeader->setFont(robotHeaderFont);
+    form->addRow(robotHeader);
     form->addRow(tr("Robot IP:"), m_statusRobotIp);
     form->addRow(tr("Connection:"), m_statusConnection);
     form->addRow(tr("Robot Mode:"), m_statusRobotMode);
@@ -685,6 +735,39 @@ void MainWindow::setupStatusTab()
     rootLayout->addLayout(form);
 
     ui->tabWidget->addTab(statusWidget, tr("Status"));
+
+    m_wifiSsidProbe = new system::WifiSsidProbe(this);
+    connect(m_wifiSsidProbe, &system::WifiSsidProbe::result, this, [this](const QString& ssid) {
+        m_statusWifiSsid->setText(ssid);
+    });
+    m_networkStatusTimer = new QTimer(this);
+    m_networkStatusTimer->setInterval(5000);
+    connect(m_networkStatusTimer, &QTimer::timeout,
+            this, &MainWindow::refreshNetworkStatus);
+    m_networkStatusTimer->start();
+    refreshNetworkStatus();
+}
+
+void MainWindow::refreshNetworkStatus()
+{
+    if (!m_statusHostname) {
+        return;
+    }
+
+    const QString eth0Ip = ipv4ForInterface(QStringLiteral("eth0"));
+    const QString wlan0Ip = ipv4ForInterface(QStringLiteral("wlan0"));
+    const QString tailscaleIp = ipv4ForInterface(QStringLiteral("tailscale0"));
+
+    m_statusHostname->setText(QHostInfo::localHostName().trimmed().isEmpty()
+                                  ? QStringLiteral("-")
+                                  : QHostInfo::localHostName());
+    m_statusEth0Ip->setText(eth0Ip);
+    m_statusWlan0Ip->setText(wlan0Ip);
+    m_wifiSsidProbe->refresh(); // Association may precede the DHCP lease.
+    m_statusTailscaleIp->setText(tailscaleIp);
+    m_statusTailscaleState->setText(tailscaleIp == QStringLiteral("-")
+                                        ? QStringLiteral("Not connected")
+                                        : QStringLiteral("Connected"));
 }
 
 void MainWindow::updateStatusTab(const robot::RobotStatus& status)
@@ -1082,6 +1165,11 @@ void MainWindow::updateEnabledStates()
     ui->EingabeStartlage->setEnabled(paletteLoaded);
     ui->EingabeKartonhoehe->setEnabled(paletteLoaded);
     ui->EingabeKartonGewicht->setEnabled(paletteLoaded);
+    ui->label_Startlage->setEnabled(paletteLoaded);
+    ui->label_Kartonhoehe->setEnabled(paletteLoaded);
+    ui->label_Kartonhoehe_mm->setEnabled(paletteLoaded);
+    ui->label_Gewicht->setEnabled(paletteLoaded);
+    ui->label_Gewicht_kg->setEnabled(paletteLoaded);
     ui->checkBoxEinzelpaket->setEnabled(paletteLoaded);
     ui->checkBoxLabelInvert->setEnabled(paletteLoaded);
     ui->ButtonOpenParameterRoboter->setEnabled(paletteLoaded);
@@ -1187,6 +1275,9 @@ void MainWindow::onLoadPaletteClicked()
             applyLoadedPalette(*data, paletteDisplayName(data->metadata.fileName));
         } else {
             showMessage("Palletierplan nicht gefunden: " + fileName);
+
+            // A failed load should keep matching suggestions available so the
+            // operator can immediately correct the entered prefix/value.
             updatePalettePlanCompletionPopup(fileName);
         }
     }
@@ -1403,6 +1494,18 @@ void MainWindow::onStartlageChanged(int value)
 void MainWindow::onRobotStartClicked()
 {
     qDebug() << "Robot start clicked";
+
+    // Commit the currently visible start layer immediately before starting the
+    // robot. This guarantees that a subsequent UR_Startlage RPC request sees
+    // the operator's latest selection even if another state update occurred
+    // after the spin box valueChanged signal.
+    if (m_state) {
+        const int startLayer = qBound(1, ui->EingabeStartlage->value(), qMax(1, m_state->numberOfLayers()));
+        m_state->setStartLayer(startLayer);
+        m_state->setCurrentLayer(startLayer);
+        qDebug() << "Robot start - committed Startlage:" << startLayer;
+    }
+
     if (ensureRobotConnected()) {
         m_robot->play();
     }
@@ -1574,7 +1677,7 @@ void MainWindow::onSaveSettingsClicked()
 
     if (m_usbMonitor && requestedUsbPath != previousUsbPath) {
         m_usbMonitor->stopMonitoring();
-        m_usbMonitor->setUsbPath(requestedUsbPath);
+        m_usbMonitor->setUsbPath(config::Defaults::resolveDataPath(requestedUsbPath));
         if (requestedUsbPath.isEmpty()) {
             qInfo() << "MainWindow - palette plan folder monitoring disabled";
         } else if (m_usbMonitor->startMonitoring()) {
@@ -1608,28 +1711,36 @@ void MainWindow::onExitAppClicked()
     }
 }
 
+void MainWindow::showUpdateMessage(const QString& message)
+{
+    ui->updateStatusLabel->setText(message);
+    showMessage(message);
+}
+
 void MainWindow::onSearchUpdateClicked()
 {
     qDebug() << "Search update clicked";
 
     if (!m_autoUpdater) {
-        showMessage("Update-System nicht verfuegbar");
+        showUpdateMessage("Update-System nicht verfuegbar");
         return;
     }
 
     if (m_autoUpdater->currentStatus() == system::UpdateStatus::Checking) {
-        showMessage("Update-Pruefung laeuft bereits...");
+        showUpdateMessage("Update-Pruefung laeuft bereits...");
         return;
     }
 
-    showMessage("Pruefe auf Updates...");
-    m_autoUpdater->checkForUpdates();
+    showUpdateMessage("Pruefe auf Updates...");
+    if (!m_autoUpdater->checkForUpdates()) {
+        showUpdateMessage(tr("Update läuft bereits. Bitte später erneut versuchen."));
+    }
 }
 
 void MainWindow::onUpdateCheckCompleted(bool success, const QString& message)
 {
     if (!success) {
-        showMessage("Update-Pruefung fehlgeschlagen: " + message);
+        showUpdateMessage("Update-Pruefung fehlgeschlagen: " + message);
         return;
     }
 
@@ -1637,9 +1748,26 @@ void MainWindow::onUpdateCheckCompleted(bool success, const QString& message)
         return;
     }
 
+    if (qEnvironmentVariable("MULTIPACK_IMMUTABLE", "0") == "1") {
+        ui->updateStatusLabel->setText(message);
+        QInputDialog dialog(this);
+        dialog.setWindowTitle(tr("System A/B Update"));
+        dialog.setLabelText(tr("%1\nVeröffentlichte VERSION eingeben. Die Installation startet das HMI neu.")
+                                .arg(m_autoUpdater->currentProgress().statusText));
+        dialog.setTextValue(QString());
+        if (m_onScreenKeyboard) {
+            m_onScreenKeyboard->setHostWidget(&dialog, true);
+            dialog.adjustSize();
+            dialog.move(mapToGlobal(QPoint((width() - dialog.width()) / 2, 40)));
+        }
+        const int result = dialog.exec();
+        if (m_onScreenKeyboard) m_onScreenKeyboard->setHostWidget(m_centralWidget);
+        if (result == QDialog::Accepted) m_autoUpdater->installSystemVersion(dialog.textValue());
+        return;
+    }
     auto updateInfo = m_autoUpdater->availableUpdate();
     if (updateInfo.version.isEmpty()) {
-        showMessage("Keine Updates verfuegbar. Aktuelle Version: " + m_autoUpdater->currentVersion());
+        showUpdateMessage("Keine Updates verfuegbar. Aktuelle Version: " + m_autoUpdater->currentVersion());
     } else {
         QString msg = QString("Neue Version verfuegbar: %1\n\nAktuelle Version: %2\n\nRelease Notes:\n%3")
                           .arg(updateInfo.version)
@@ -1654,7 +1782,7 @@ void MainWindow::onUpdateCheckCompleted(bool success, const QString& message)
         );
 
         if (reply == QMessageBox::Yes) {
-            showMessage("Lade Update herunter...");
+            showUpdateMessage("Lade Update herunter...");
             m_autoUpdater->downloadAndInstallUpdate();
         }
     }
@@ -1662,31 +1790,39 @@ void MainWindow::onUpdateCheckCompleted(bool success, const QString& message)
 
 void MainWindow::onUpdateDownloadProgress(const system::UpdateProgress& progress)
 {
+    if (qEnvironmentVariable("MULTIPACK_IMMUTABLE", "0") == "1") {
+        QString text = progress.statusText;
+        if (progress.bytesTotal > 0) {
+            text += tr(" (%1 %)").arg(qRound(100.0 * progress.bytesReceived / progress.bytesTotal));
+        }
+        showUpdateMessage(text);
+        return;
+    }
     if (progress.bytesTotal > 0) {
         qint64 percent = (progress.bytesReceived * 100) / progress.bytesTotal;
-        showMessage(QString("Download: %1%").arg(percent));
+        showUpdateMessage(QString("Download: %1%").arg(percent));
     }
 }
 
 void MainWindow::onUpdateDownloadCompleted(const QString& fileName)
 {
     qDebug() << "Update downloaded:" << fileName;
-    showMessage("Update heruntergeladen. Installation wird gestartet...");
+    showUpdateMessage("Update heruntergeladen. Installation wird gestartet...");
 }
 
 void MainWindow::onUpdateInstallationCompleted(bool success, const QString& message)
 {
     if (success) {
-        showMessage("Update erfolgreich installiert! Anwendung wird neu gestartet.");
+        showUpdateMessage("Update erfolgreich installiert! Anwendung wird neu gestartet.");
         QTimer::singleShot(2000, qApp, &QApplication::quit);
     } else {
-        showMessage("Update-Installation fehlgeschlagen: " + message);
+        showUpdateMessage("Update-Installation fehlgeschlagen: " + message);
     }
 }
 
 void MainWindow::onUpdateFailed(const QString& error)
 {
-    showMessage("Update fehlgeschlagen: " + error);
+    showUpdateMessage("Update fehlgeschlagen: " + error);
 }
 
 void MainWindow::onSendCommandClicked()
@@ -2800,6 +2936,11 @@ void MainWindow::setupPalettePlanCompleter()
                 if (value.isEmpty()) {
                     return;
                 }
+
+                // Selecting a suggestion changes the line edit text. Block the
+                // textChanged callback here so the same suggestion is not shown
+                // again immediately underneath the selected value.
+                const QSignalBlocker blocker(ui->EingabePallettenplan);
                 ui->EingabePallettenplan->setText(value);
                 hidePalettePlanCompletionPopup();
                 ui->EingabePallettenplan->setFocus(Qt::OtherFocusReason);
@@ -2836,7 +2977,9 @@ void MainWindow::refreshPalettePlanCompleter()
 
     m_palettePlanCompletionWords.removeDuplicates();
     m_palettePlanCompletionWords.sort(Qt::CaseInsensitive);
-    updatePalettePlanCompletionPopup(ui->EingabePallettenplan ? ui->EingabePallettenplan->text() : QString());
+    if (m_palettePlanCompletionView && m_palettePlanCompletionView->isVisible()) {
+        updatePalettePlanCompletionPopup(ui->EingabePallettenplan->text());
+    }
 
     qDebug() << "Palette plan completer refreshed with" << m_palettePlanCompletionWords.size() << "entries";
 }

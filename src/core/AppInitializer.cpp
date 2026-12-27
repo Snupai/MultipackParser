@@ -31,8 +31,7 @@ namespace {
 QString resolveConfiguredPath(const QString& configuredPath, const QString& fallback)
 {
     const QString path = configuredPath.trimmed().isEmpty() ? fallback : configuredPath.trimmed();
-    QFileInfo info(path);
-    return info.isAbsolute() ? info.absoluteFilePath() : QDir::current().absoluteFilePath(path);
+    return config::Defaults::resolveDataPath(path);
 }
 
 }
@@ -227,7 +226,7 @@ bool AppInitializer::initializeLogging()
 {
     qDebug() << "AppInitializer - initializing logging";
 
-    const QString logPath = QDir::currentPath() + "/logs";
+    const QString logPath = config::Defaults::defaultLogDir();
     const bool verboseEnabled = qEnvironmentVariable("MULTIPACK_VERBOSE", "0") == "1";
     const config::LogLevel level = verboseEnabled ? config::LogLevel::Debug : config::LogLevel::Info;
 
@@ -250,7 +249,7 @@ bool AppInitializer::initializeSettings()
     m_settingsManager = std::make_unique<config::SettingsManager>();
 
     // Try to load settings
-    QString settingsPath = QDir::currentPath() + "/settings.json";
+    const QString settingsPath = config::Defaults::defaultSettingsPath();
     if (QFile::exists(settingsPath)) {
         if (!m_settingsManager->load(settingsPath)) {
             qWarning() << "Failed to load settings from" << settingsPath;
@@ -359,8 +358,9 @@ bool AppInitializer::initializeAutoUpdater()
 
     m_autoUpdater = std::make_unique<system::AutoUpdater>();
     if (m_settingsManager) {
-        m_autoUpdater->setUsbUpdatePath(
-            resolveConfiguredPath(m_settingsManager->usbPath(), config::Defaults::defaultUsbPath()));
+        // The supervised HMI copies plans to disk, but updates stay on the USB stick.
+        const QString updateDir = qEnvironmentVariable("MULTIPACK_USB_UPDATE_DIR", m_settingsManager->usbPath());
+        m_autoUpdater->setUsbUpdatePath(resolveConfiguredPath(updateDir, config::Defaults::defaultUsbPath()));
     }
 
     qDebug() << "Auto-updater initialized";
@@ -406,7 +406,7 @@ bool AppInitializer::initializePlannerSync()
     }
     m_plannerSync->setAppVersion(QStringLiteral("MultipackParser %1").arg(config::Defaults::VERSION));
     // Starts polling only with a complete, valid configuration (HTTPS or loopback HTTP).
-    m_plannerSync->setConfig(planner::loadFromSettings(*m_settingsManager), QDir::currentPath());
+    m_plannerSync->setConfig(planner::loadFromSettings(*m_settingsManager), config::Defaults::dataDirectory());
     return true;
 }
 
