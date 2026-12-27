@@ -1258,11 +1258,6 @@ void MainWindow::onLoadPaletteClicked()
         return;
     }
 
-    const auto permission = switchPermissionForLoad();
-    if (permission == planner::SwitchPermission::ProgramRunning) {
-        showMessage(switchPermissionText(permission));
-        return;
-    }
     qDebug() << "Loading palette:" << fileName;
 
     if (m_database) {
@@ -1270,6 +1265,11 @@ void MainWindow::onLoadPaletteClicked()
         if (data.has_value()) {
             if (data->metadata.fileName.startsWith("planner:", Qt::CaseInsensitive)) {
                 showMessage(tr("Bitte den Plan aus der Planerliste laden."));
+                return;
+            }
+            const auto permission = switchPermissionForLoad();
+            if (permission == planner::SwitchPermission::ProgramRunning) {
+                showMessage(switchPermissionText(permission));
                 return;
             }
             applyLoadedPalette(*data, paletteDisplayName(data->metadata.fileName));

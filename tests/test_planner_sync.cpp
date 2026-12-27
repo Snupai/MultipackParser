@@ -125,6 +125,7 @@ private slots:
     void tlsRequiresTrustedCertificate();
 
     // MainWindow: takeover only after confirmation, never while running
+    void newProposalSupersedesUnconfirmedAnswer();
     void proposalNeverSwitchesWithoutOperator();
     void proposalAcceptSwitchesOnlyAfterConfirmation();
     void proposalClosedDoesNotSwitch();
@@ -731,6 +732,28 @@ FakePlannerServer::Handler proposalHandler(int* answerStatus)
 }
 
 } // namespace
+
+void PlannerSyncTest::newProposalSupersedesUnconfirmedAnswer()
+{
+    int answerStatus = 500;
+    m_server->setHandler(proposalHandler(&answerStatus));
+    startService(configFor(m_server->serverPort()));
+    QVERIFY(m_service->currentProposal());
+    QSignalSpy answered(m_service.get(), &PlannerSyncService::proposalAnswered);
+    m_service->answerProposal(kProposal, true);
+    QVERIFY(answered.wait(5000));
+
+    m_server->setHandler([handler = proposalHandler(&answerStatus)](const FakePlannerServer::Request& r) {
+        if (r.method == "GET" && r.path.endsWith("/proposal")) {
+            return FakePlannerServer::Reply::json(200,
+                proposalBody(kFinalA, robA()).replace(kProposal.toLatin1(), kFinalB.toLatin1()));
+        }
+        return handler(r);
+    });
+    QVERIFY(runCycle(*m_service));
+    QVERIFY(m_service->currentProposal());
+    QCOMPARE(m_service->currentProposal()->id, kFinalB);
+}
 
 void PlannerSyncTest::proposalNeverSwitchesWithoutOperator()
 {
