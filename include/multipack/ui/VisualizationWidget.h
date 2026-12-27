@@ -11,6 +11,7 @@
 
 #include <QWidget>
 #include <QColor>
+#include <QFont>
 #include <QPointF>
 #include <QVector>
 #include <QString>
@@ -227,6 +228,9 @@ private:
     double m_cosElev = 0;
     double m_sinAzim = 0;
     double m_cosAzim = 0;
+
+    /// The widget's font (HMI typeface) at a size of the theme's type scale
+    QFont themeFont(int pixelSize, QFont::Weight weight) const;
 
     // Colors
     static const QColor COLOR_GREEN;

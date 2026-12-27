@@ -4,6 +4,7 @@
  */
 
 #include "multipack/ui/VisualizationWidget.h"
+#include "multipack/ui/Theme.h"
 #include "multipack/database/DatabaseManager.h"
 #include "multipack/core/GlobalState.h"
 #include "multipack/system/FileOperations.h"
@@ -13,6 +14,7 @@
 #include <QPainterPath>
 #include <QPolygonF>
 #include <QResizeEvent>
+#include <QStringList>
 #include <QFontMetrics>
 #include <QDebug>
 #include <cmath>
@@ -27,10 +29,18 @@ const QColor VisualizationWidget::COLOR_WHITE(255, 255, 255);    // Label face
 const QColor VisualizationWidget::COLOR_RED(244, 67, 54);        // Back face
 const QColor VisualizationWidget::COLOR_BLUE(33, 150, 243);      // Side faces
 const QColor VisualizationWidget::COLOR_PALLET(139, 90, 43);     // Pallet base
-const QColor VisualizationWidget::COLOR_EDGE(0, 0, 0);           // Edge color
+const QColor VisualizationWidget::COLOR_EDGE(20, 27, 39);        // Edge color (theme ink)
 
 // Helper: degrees to radians
 static constexpr double DEG2RAD = M_PI / 180.0;
+
+QFont VisualizationWidget::themeFont(int pixelSize, QFont::Weight weight) const
+{
+    QFont themed = font();
+    themed.setPixelSize(pixelSize);
+    themed.setWeight(weight);
+    return themed;
+}
 
 VisualizationWidget::VisualizationWidget(QWidget* parent)
     : QWidget(parent)
@@ -38,9 +48,9 @@ VisualizationWidget::VisualizationWidget(QWidget* parent)
     setMinimumSize(400, 300);
     setAutoFillBackground(true);
 
-    // Set background color
+    // The preview sits on a white panel and is part of it.
     QPalette pal = QWidget::palette();
-    pal.setColor(QPalette::Window, QColor(245, 245, 245));
+    pal.setColor(QPalette::Window, QColor(QString::fromLatin1(Theme::SURFACE)));
     QWidget::setPalette(pal);
 
     // Initialize view
@@ -52,6 +62,7 @@ VisualizationWidget::~VisualizationWidget() = default;
 void VisualizationWidget::setVisualizationData(const VisualPalette& palette)
 {
     m_palette = palette;
+    setAccessibleName(palette.name);
     sortPackagesByDepth();
     update();
 }
@@ -228,9 +239,9 @@ void VisualizationWidget::paintEvent(QPaintEvent* event)
     bool hasDimensions = m_palette.length > 0 && m_palette.width > 0 &&
                          m_palette.packageHeight > 0 && m_palette.totalLayers > 0;
     if (!hasDimensions) {
-        painter.setPen(Qt::gray);
-        painter.setFont(QFont("Arial", 14));
-        painter.drawText(rect(), Qt::AlignCenter, tr("No palette loaded"));
+        painter.setPen(QColor(QString::fromLatin1(Theme::TEXT_MUTED)));
+        painter.setFont(themeFont(Theme::FONT_TEXT, QFont::Normal));
+        painter.drawText(rect(), Qt::AlignCenter, tr("Keine Vorschau"));
         return;
     }
 
@@ -238,9 +249,9 @@ void VisualizationWidget::paintEvent(QPaintEvent* event)
     double maxDim = std::max({m_palette.length, m_palette.width,
                               static_cast<double>(m_palette.packageHeight * m_palette.totalLayers)});
     if (maxDim <= 0.0) {
-        painter.setPen(Qt::gray);
-        painter.setFont(QFont("Arial", 14));
-        painter.drawText(rect(), Qt::AlignCenter, tr("Invalid palette data"));
+        painter.setPen(QColor(QString::fromLatin1(Theme::TEXT_MUTED)));
+        painter.setFont(themeFont(Theme::FONT_TEXT, QFont::Normal));
+        painter.drawText(rect(), Qt::AlignCenter, tr("Keine Vorschau"));
         return;
     }
     double viewSize = std::min(width(), height()) * 0.7;
@@ -351,9 +362,9 @@ void VisualizationWidget::paintEvent(QPaintEvent* event)
             painter.drawPolygon(face.poly);
         }
     } else {
-        painter.setPen(Qt::gray);
-        painter.setFont(QFont("Arial", 12));
-        painter.drawText(rect(), Qt::AlignCenter, tr("No packages to render"));
+        painter.setPen(QColor(QString::fromLatin1(Theme::TEXT_MUTED)));
+        painter.setFont(themeFont(Theme::FONT_TEXT, QFont::Normal));
+        painter.drawText(rect(), Qt::AlignCenter, tr("Keine Vorschau"));
     }
 
     drawAxes(painter);
@@ -537,8 +548,8 @@ void VisualizationWidget::drawAxes(QPainter& painter)
     painter.drawLine(origin, zEnd);
 
     // Labels
-    painter.setPen(Qt::black);
-    painter.setFont(QFont("Arial", 10, QFont::Bold));
+    painter.setPen(COLOR_EDGE);
+    painter.setFont(themeFont(Theme::FONT_META, QFont::Bold));
     painter.drawText(xEnd + QPointF(5, 0), "X");
     painter.drawText(yEnd + QPointF(5, 0), "Y");
     painter.drawText(zEnd + QPointF(5, 0), "Z");
@@ -546,59 +557,60 @@ void VisualizationWidget::drawAxes(QPainter& painter)
 
 void VisualizationWidget::drawLegend(QPainter& painter)
 {
-    // Legend box in bottom-right corner
+    // Legend box in the bottom-right corner, as wide and high as its text needs.
     const int margin = 10;
-    const int boxWidth = 180;
-    const int boxHeight = 120;
+    const int padding = 10;
+    const QFont textFont = themeFont(Theme::FONT_META, QFont::Normal);
+    const QFont titleFont = themeFont(Theme::FONT_META, QFont::Bold);
+    const QFontMetrics textMetrics(textFont, this);
+    const QFontMetrics titleMetrics(titleFont, this);
 
-    QRect legendRect(width() - boxWidth - margin,
-                     height() - boxHeight - margin,
-                     boxWidth, boxHeight);
+    const QString direction = (m_palette.conveyorDirection == 1) ? tr("Quer") : tr("Längs");
+    const QStringList lines{
+        tr("Paket: %1 × %2 × %3 mm")
+            .arg(m_palette.packageLength)
+            .arg(m_palette.packageWidth)
+            .arg(m_palette.packageHeight),
+        tr("Palette: %1 × %2 mm")
+            .arg(static_cast<int>(m_palette.length))
+            .arg(static_cast<int>(m_palette.width)),
+        tr("Pakete: %1").arg(m_palette.totalPackages),
+        tr("Lagen: %1").arg(m_palette.totalLayers),
+        tr("Richtung: %1").arg(direction),
+    };
 
-    // Draw background
-    painter.setPen(Qt::gray);
-    painter.setBrush(QColor(255, 255, 255, 230));
-    painter.drawRoundedRect(legendRect, 5, 5);
+    // A long plan name is cut; the box never takes more than half of the view.
+    const int maxTextWidth = qMax(120, width() / 2 - 2 * padding - margin);
+    int textWidth = 0;
+    for (const QString& line : lines) {
+        textWidth = qMax(textWidth, textMetrics.horizontalAdvance(line));
+    }
+    const QString name = m_palette.name.isEmpty() ? tr("Palette") : m_palette.name;
+    const int nameWidth = titleMetrics.horizontalAdvance(name);
+    textWidth = qMin(maxTextWidth, qMax(textWidth, nameWidth)) + 2;
+    const QString title = nameWidth > textWidth ? titleMetrics.elidedText(name, Qt::ElideRight, textWidth) : name;
 
-    // Draw text
-    painter.setPen(Qt::black);
-    painter.setFont(QFont("Arial", 9));
+    const int lineHeight = textMetrics.lineSpacing() + 1;
+    const int titleHeight = titleMetrics.lineSpacing() + 3;
+    const int boxWidth = textWidth + 2 * padding;
+    const int boxHeight = titleHeight + lineHeight * static_cast<int>(lines.size()) + 2 * padding - 2;
+    const QRect legendRect(width() - boxWidth - margin, height() - boxHeight - margin, boxWidth, boxHeight);
 
-    int y = legendRect.top() + 15;
-    int x = legendRect.left() + 10;
-    int lineHeight = 16;
+    painter.setPen(QColor(QString::fromLatin1(Theme::OUTLINE)));
+    painter.setBrush(QColor(255, 255, 255, 235));
+    painter.drawRoundedRect(QRectF(legendRect).adjusted(0.5, 0.5, -0.5, -0.5), 4, 4);
 
-    // Title
-    painter.setFont(QFont("Arial", 9, QFont::Bold));
-    QString title = m_palette.name.isEmpty() ? tr("Palette Info") : m_palette.name;
-    painter.drawText(x, y, title);
-    y += lineHeight + 2;
-
-    painter.setFont(QFont("Arial", 9));
-
-    // Package dimensions
-    painter.drawText(x, y, tr("Package: %1 × %2 × %3 mm")
-                     .arg(m_palette.packageLength)
-                     .arg(m_palette.packageWidth)
-                     .arg(m_palette.packageHeight));
-    y += lineHeight;
-
-    // Pallet dimensions
-    painter.drawText(x, y, tr("Pallet: %1 × %2 mm")
-                     .arg(static_cast<int>(m_palette.length))
-                     .arg(static_cast<int>(m_palette.width)));
-    y += lineHeight;
-
-    // Counts
-    painter.drawText(x, y, tr("Packages: %1").arg(m_palette.totalPackages));
-    y += lineHeight;
-
-    painter.drawText(x, y, tr("Layers: %1").arg(m_palette.totalLayers));
-    y += lineHeight;
-
-    // Conveyor direction
-    QString direction = (m_palette.conveyorDirection == 1) ? tr("Quer") : tr("Längs");
-    painter.drawText(x, y, tr("Direction: %1").arg(direction));
+    painter.setPen(COLOR_EDGE);
+    const int x = legendRect.left() + padding;
+    int y = legendRect.top() + padding;
+    painter.setFont(titleFont);
+    painter.drawText(QRect(x, y, textWidth, titleHeight), Qt::AlignLeft | Qt::AlignTop, title);
+    y += titleHeight;
+    painter.setFont(textFont);
+    for (const QString& line : lines) {
+        painter.drawText(QRect(x, y, textWidth, lineHeight), Qt::AlignLeft | Qt::AlignTop, line);
+        y += lineHeight;
+    }
 }
 
 QColor VisualizationWidget::getFaceColor(int rotation, int face) const

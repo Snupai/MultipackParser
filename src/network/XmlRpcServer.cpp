@@ -234,12 +234,13 @@ void XmlRpcServer::registerStandardMethods()
 
         auto data = m_database->loadPaletteData(fileName);
         if (!data.has_value()) {
+            emit paletteLoadFailed();
             qCWarning(serverLog) << "UR_ReadDataFromUsbStick: palette not found:" << fileName;
             return RpcValue(1);
         }
 
         m_state->applyPaletteData(*data, data->metadata.fileName == activeFile ? startLayer : 1);
-        emit paletteDataLoaded(data->metadata.fileName);
+        emit paletteDataLoaded(*data);
         return RpcValue(0);
     });
 

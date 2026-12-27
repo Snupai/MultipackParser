@@ -148,7 +148,7 @@ void SplashScreen::setupProgressBar()
             background-color: #f0f0f0;
         }
         QProgressBar::chunk {
-            background-color: rgb(54, 71, 228);
+            background-color: #1d2f5e;
             width: 10px;
             margin: 0.5px;
         }
@@ -217,7 +217,7 @@ void SplashScreen::drawProgressManually(QPainter* painter)
             progressRect.height()
         );
         
-        painter->setBrush(QBrush(QColor(54, 71, 228)));
+        painter->setBrush(QBrush(QColor(29, 47, 94)));
         painter->setPen(Qt::NoPen);
         painter->drawRoundedRect(fillRect, 3, 3);
     }

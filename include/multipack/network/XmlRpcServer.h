@@ -5,6 +5,8 @@
 #ifndef MULTIPACK_NETWORK_XMLRPCSERVER_H
 #define MULTIPACK_NETWORK_XMLRPCSERVER_H
 
+#include "multipack/database/DatabaseManager.h"
+
 #include <QObject>
 #include <QTcpServer>
 #include <QVector>
@@ -16,7 +18,6 @@
 
 namespace multipack {
 
-namespace database { class DatabaseManager; }
 namespace core { class GlobalState; }
 
 namespace network {
@@ -151,7 +152,8 @@ signals:
     void started();
     void stopped();
     void methodCalled(const QString& method, const QString& clientIp);
-    void paletteDataLoaded(const QString& fileName);
+    void paletteDataLoaded(const database::PaletteData& data);
+    void paletteLoadFailed();
     void error(const QString& message);
 
 private slots:

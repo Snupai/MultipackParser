@@ -1,0 +1,840 @@
+/*
+ * MultipackParser HMI theme (1280x720 touch panel, operated with gloves).
+ *
+ * One sheet for the whole main window and its dialogs.
+ *
+ * Colour (keep in sync with include/multipack/ui/Theme.h)
+ *   navy    #1d2f5e  brand: header band, primary action, selection
+ *   ground  #e2e6ec  page behind the panels
+ *   surface #ffffff  panels and controls
+ *   ink     #141b27  text; #4f5b6d secondary text
+ *   outline #9aa5b4  edge of a control; #d5dae2 hairline between contents
+ *   signal  green #1e7d32 = go/running, amber #f2b33d = attention,
+ *           red #b3261e = stop/error (machine convention, never decoration)
+ *
+ * Shape
+ *   An outline means "you can touch this": controls have one, panels do not.
+ *   Radius: panels 8 px, controls 6 px, state plates 4 px.
+ *
+ * Type: Barlow Semi Condensed (bundled, resources/fonts), weights 500/600/700.
+ *   Sizes: 17 (meta) - 20 (secondary) - 23 (text, controls) - 28 (operator
+ *   values) - 34 (machine actions). Nothing else.
+ *
+ * Touch: every target is at least 44 px high, primary actions 56 px and up.
+ *
+ * Heights come from this sheet: a min-height rule replaces a widget's own
+ * minimum height, so sizes are chosen with [scale=...], not setMinimumHeight().
+ *
+ * Variants are picked with dynamic properties, set in ui/MainWindow.ui or in code:
+ *   QPushButton[role="primary|success|warning|danger|notice|nav|icon"]
+ *   [scale="medium|large"] on buttons, line edits and spin boxes
+ *   QLabel[role="title|heading|muted|value|unit|field"]
+ *   QFrame[card="true"]
+ *   [density="compact"] for the dense admin editors (40 px controls)
+ */
+
+* {
+    font-family: "Barlow Semi Condensed";
+}
+
+/* === Chrome === */
+
+/* The navy band is the one strong element of the screen. The page in front
+   hangs on its tab: the active tab has the colour of the page below it. */
+#headerBar {
+    background: #1d2f5e;
+    border: none;
+}
+
+/* UR20 palette release: an amber plate on the page, in line with the panels. */
+#noticeBar {
+    margin: 12px 16px 0 16px;
+    background: #ffe3a6;
+    border: 1px solid #e0b252;
+    border-radius: 8px;
+}
+
+#noticeBar QLabel {
+    font-size: 23px;
+    font-weight: 600;
+    color: #3d2a00;
+}
+
+QFrame[card="true"] {
+    background: #ffffff;
+    border: none;
+    border-radius: 8px;
+}
+
+/* === Text === */
+
+QLabel {
+    color: #141b27;
+    font-size: 23px;
+}
+
+QLabel:disabled {
+    color: #8f99a8;
+}
+
+QLabel[role="heading"] {
+    font-size: 23px;
+    font-weight: bold;
+    color: #1d2f5e;
+}
+
+QLabel[role="title"] {
+    font-size: 34px;
+    font-weight: bold;
+    color: #1d2f5e;
+}
+
+QLabel[role="field"] {
+    font-size: 23px;
+}
+
+QLabel[role="unit"] {
+    font-size: 23px;
+    color: #4f5b6d;
+}
+
+QLabel[role="muted"] {
+    font-size: 20px;
+    color: #4f5b6d;
+}
+
+QLabel[role="value"] {
+    font-size: 23px;
+    font-weight: 600;
+}
+
+/* Readout of the loaded plan in the header band. */
+QLabel#LabelPalletenplanInfo {
+    font-size: 23px;
+    font-weight: 600;
+    color: #ffffff;
+}
+
+QLabel#label_GewichtInfo {
+    font-size: 23px;
+    font-weight: 600;
+}
+
+/* === Buttons === */
+
+QPushButton {
+    min-height: 50px;
+    padding: 0 20px;
+    font-size: 23px;
+    font-weight: 600;
+    color: #141b27;
+    background: #ffffff;
+    border: 1px solid #9aa5b4;
+    border-radius: 6px;
+    outline: none;
+}
+
+QPushButton:pressed {
+    background: #d5dae2;
+}
+
+QPushButton:disabled {
+    color: #8f99a8;
+    background: #eceff3;
+    border-color: #d5dae2;
+}
+
+QPushButton[role="primary"] {
+    color: #ffffff;
+    background: #1d2f5e;
+    border-color: #1d2f5e;
+    font-weight: bold;
+}
+
+QPushButton[role="primary"]:pressed {
+    background: #142247;
+}
+
+QPushButton[role="success"] {
+    color: #ffffff;
+    background: #1e7d32;
+    border-color: #1e7d32;
+    font-weight: bold;
+}
+
+QPushButton[role="success"]:pressed {
+    background: #17632a;
+}
+
+QPushButton[role="warning"] {
+    color: #2b1d00;
+    background: #f2b33d;
+    border-color: #d99a22;
+    font-weight: bold;
+}
+
+QPushButton[role="warning"]:pressed {
+    background: #d99a22;
+}
+
+QPushButton[role="danger"] {
+    color: #ffffff;
+    background: #b3261e;
+    border-color: #b3261e;
+    font-weight: bold;
+}
+
+QPushButton[role="danger"]:pressed {
+    background: #8e1e18;
+}
+
+QPushButton[role="primary"]:disabled,
+QPushButton[role="success"]:disabled,
+QPushButton[role="warning"]:disabled,
+QPushButton[role="danger"]:disabled {
+    color: #8f99a8;
+    background: #d5dae2;
+    border-color: #d5dae2;
+}
+
+/* Machine actions on the robot pages: readable from a step away. */
+QPushButton[scale="large"] {
+    min-height: 100px;
+    font-size: 34px;
+    font-weight: bold;
+}
+
+QPushButton[scale="medium"] {
+    min-height: 66px;
+    font-size: 28px;
+}
+
+/* One-line notice that leads somewhere (Betrieb: new version of the running plan). */
+QPushButton[role="notice"] {
+    color: #2b1d00;
+    background: #ffe3a6;
+    border-color: #e0b252;
+    font-weight: 600;
+}
+
+QPushButton[role="notice"]:pressed {
+    background: #f6d08a;
+}
+
+/* Top navigation: tabs on the navy band. */
+QPushButton[role="nav"] {
+    min-height: 54px;
+    min-width: 96px;
+    margin-top: 10px;
+    padding: 0 16px;
+    font-size: 23px;
+    font-weight: 600;
+    color: #dbe2f1;
+    background: transparent;
+    border: none;
+    border-top-left-radius: 8px;
+    border-top-right-radius: 8px;
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+}
+
+QPushButton[role="nav"]:pressed {
+    background: #31457c;
+}
+
+QPushButton[role="nav"]:checked {
+    color: #1d2f5e;
+    background: #e2e6ec;
+    font-weight: bold;
+}
+
+QPushButton[role="nav"]:disabled {
+    color: #7c8ab0;
+    background: transparent;
+}
+
+/* Room for the attention count at the top right of the tab. */
+QPushButton#navPlaene {
+    padding-right: 34px;
+}
+
+QLabel#navPlaeneBadge {
+    min-width: 14px;
+    min-height: 24px;
+    max-height: 24px;
+    padding: 0 5px;
+    font-size: 17px;
+    font-weight: bold;
+    color: #2b1d00;
+    background: #f2b33d;
+    border-radius: 12px;
+}
+
+QLabel#navPlaeneBadge[tone="danger"] {
+    color: #ffffff;
+    background: #b3261e;
+}
+
+QPushButton[role="icon"] {
+    min-height: 54px;
+    min-width: 60px;
+    margin-top: 10px;
+    padding: 0;
+    background: transparent;
+    border: none;
+    border-top-left-radius: 8px;
+    border-top-right-radius: 8px;
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+}
+
+QPushButton[role="icon"]:pressed {
+    background: #31457c;
+}
+
+QPushButton[role="icon"]:checked {
+    background: #e2e6ec;
+}
+
+QToolButton {
+    min-height: 44px;
+    min-width: 52px;
+    font-size: 23px;
+    color: #141b27;
+    background: #ffffff;
+    border: 1px solid #9aa5b4;
+    border-radius: 6px;
+}
+
+QToolButton:pressed {
+    background: #d5dae2;
+}
+
+QTabBar QToolButton {
+    min-height: 0;
+    min-width: 32px;
+}
+
+/* === Inputs === */
+
+/* Text colours come from the application palette (Theme.cpp): a "color" here
+   would also recolour the placeholder text and make hints look like values. */
+QLineEdit,
+QAbstractSpinBox,
+QComboBox,
+QTextEdit,
+QPlainTextEdit {
+    background: #ffffff;
+    border: 1px solid #9aa5b4;
+    border-radius: 6px;
+    font-size: 23px;
+    selection-background-color: #1d2f5e;
+    selection-color: #ffffff;
+}
+
+QLineEdit,
+QAbstractSpinBox,
+QComboBox {
+    min-height: 44px;
+    padding: 0 10px;
+}
+
+/* The field the keyboard types into. */
+QLineEdit:focus,
+QAbstractSpinBox:focus,
+QComboBox:focus,
+QTextEdit:focus,
+QPlainTextEdit:focus {
+    border: 2px solid #1d2f5e;
+}
+
+QLineEdit:disabled,
+QAbstractSpinBox:disabled,
+QComboBox:disabled,
+QTextEdit:disabled,
+QPlainTextEdit:disabled {
+    background: #eceff3;
+    border-color: #d5dae2;
+}
+
+/* The operator's own values (plan, start layer, carton, pick offsets). */
+QLineEdit[scale="medium"],
+QAbstractSpinBox[scale="medium"] {
+    min-height: 50px;
+    font-size: 28px;
+}
+
+/* The operating form on "Betrieb". */
+QLineEdit[scale="large"],
+QAbstractSpinBox[scale="large"] {
+    min-height: 66px;
+    padding-left: 14px;
+    font-size: 34px;
+    font-weight: 600;
+}
+
+QAbstractSpinBox[scale="large"] {
+    padding-right: 132px;
+}
+
+QAbstractSpinBox[scale="large"]::up-button,
+QAbstractSpinBox[scale="large"]::down-button {
+    width: 56px;
+    height: 48px;
+}
+
+QAbstractSpinBox[scale="large"]::up-button {
+    right: 8px;
+}
+
+QAbstractSpinBox[scale="large"]::down-button {
+    right: 70px;
+}
+
+QLabel[scale="large"] {
+    font-size: 28px;
+}
+
+/* Spin boxes: minus and plus side by side, each a full touch target. */
+QAbstractSpinBox {
+    padding-right: 108px;
+}
+
+QAbstractSpinBox::up-button,
+QAbstractSpinBox::down-button {
+    subcontrol-origin: border;
+    subcontrol-position: center right;
+    width: 46px;
+    height: 36px;
+    background: #ffffff;
+    border: 1px solid #9aa5b4;
+    border-radius: 6px;
+}
+
+QAbstractSpinBox::up-button {
+    right: 5px;
+    image: url(:/icons/ui/plus.png);
+}
+
+QAbstractSpinBox::down-button {
+    right: 56px;
+    image: url(:/icons/ui/minus.png);
+}
+
+QAbstractSpinBox::up-button:pressed,
+QAbstractSpinBox::down-button:pressed {
+    background: #d5dae2;
+}
+
+QAbstractSpinBox::up-button:disabled,
+QAbstractSpinBox::up-button:off,
+QAbstractSpinBox::down-button:disabled,
+QAbstractSpinBox::down-button:off {
+    background: #eceff3;
+    border-color: #d5dae2;
+}
+
+QAbstractSpinBox::up-button:disabled,
+QAbstractSpinBox::up-button:off {
+    image: url(:/icons/ui/plus-disabled.png);
+}
+
+QAbstractSpinBox::down-button:disabled,
+QAbstractSpinBox::down-button:off {
+    image: url(:/icons/ui/minus-disabled.png);
+}
+
+QComboBox {
+    combobox-popup: 0;
+    padding-right: 48px;
+}
+
+QComboBox::drop-down {
+    subcontrol-origin: border;
+    subcontrol-position: center right;
+    width: 46px;
+    border: none;
+}
+
+QComboBox::down-arrow {
+    width: 24px;
+    height: 24px;
+    image: url(:/icons/ui/chevron-down.png);
+}
+
+QComboBox::down-arrow:disabled {
+    image: url(:/icons/ui/chevron-down-disabled.png);
+}
+
+QComboBox QAbstractItemView {
+    font-size: 23px;
+    color: #141b27;
+    background: #ffffff;
+    border: 1px solid #9aa5b4;
+    selection-background-color: #1d2f5e;
+    selection-color: #ffffff;
+    outline: none;
+}
+
+QComboBox QAbstractItemView::item {
+    min-height: 46px;
+    padding: 0 10px;
+}
+
+QCheckBox,
+QRadioButton {
+    min-height: 44px;
+    spacing: 12px;
+    font-size: 23px;
+    color: #141b27;
+}
+
+QCheckBox:disabled,
+QRadioButton:disabled {
+    color: #8f99a8;
+}
+
+QCheckBox::indicator {
+    width: 28px;
+    height: 28px;
+    background: #ffffff;
+    border: 2px solid #6b7686;
+    border-radius: 6px;
+}
+
+QCheckBox::indicator:checked {
+    background: #1d2f5e;
+    border-color: #1d2f5e;
+    image: url(:/icons/ui/check.png);
+}
+
+QCheckBox::indicator:disabled {
+    background: #eceff3;
+    border-color: #c3cad5;
+}
+
+QCheckBox::indicator:checked:disabled {
+    background: #c3cad5;
+    border-color: #c3cad5;
+    image: url(:/icons/ui/check.png);
+}
+
+QRadioButton::indicator {
+    width: 26px;
+    height: 26px;
+    background: #ffffff;
+    border: 2px solid #6b7686;
+    border-radius: 15px;
+}
+
+QRadioButton::indicator:checked {
+    width: 12px;
+    height: 12px;
+    border: 9px solid #1d2f5e;
+}
+
+QRadioButton::indicator:disabled {
+    background: #eceff3;
+    border-color: #c3cad5;
+}
+
+/* === Lists, tables, trees === */
+
+QListView,
+QTreeView,
+QTableView {
+    color: #141b27;
+    background: #ffffff;
+    border: 1px solid #9aa5b4;
+    border-radius: 6px;
+    font-size: 23px;
+    outline: none;
+}
+
+/* The inset lives on the view: an item rule with padding, background or border
+   would move the text on selection and drop per-item colours set in code. */
+QListView {
+    padding: 2px 8px;
+}
+
+QListView::item {
+    min-height: 46px;
+}
+
+QListView::item:selected,
+QTreeView::item:selected {
+    color: #ffffff;
+    background: #1d2f5e;
+}
+
+/* Completion below the plan input on "Betrieb": part of the focused field. */
+QListView#PalettePlanCompletionPopup {
+    border: 2px solid #1d2f5e;
+    font-size: 28px;
+    font-weight: 600;
+}
+
+QListView#PalettePlanCompletionPopup::item {
+    min-height: 50px;
+    padding: 0 6px;
+}
+
+/* Plan list on "Pläne": rows drawn by FinalsListDelegate straight on the panel. */
+QListView#plannerFinalsList {
+    padding: 0;
+    background: #ffffff;
+    border: none;
+    border-radius: 0;
+}
+
+/* Wide enough to grab with a glove; the handle shows as a slim bar. */
+QListView#plannerFinalsList QScrollBar:vertical {
+    width: 36px;
+    background: #ffffff;
+}
+
+QListView#plannerFinalsList QScrollBar::handle:vertical {
+    margin: 0;
+    background: #9aa5b4;
+    border: 12px solid #ffffff;
+    border-top-width: 2px;
+    border-bottom-width: 2px;
+    border-radius: 0;
+}
+
+QListView#plannerFinalsList QScrollBar::handle:vertical:pressed {
+    background: #1d2f5e;
+}
+
+QLabel#plannerHintLabel {
+    padding: 8px 12px;
+    font-size: 20px;
+    font-weight: 600;
+    color: #2b1d00;
+    background: #ffe3a6;
+    border-radius: 4px;
+}
+
+QLabel#plannerStateLabel {
+    font-size: 20px;
+    font-weight: 600;
+}
+
+QLabel#filterTitleLabel,
+QLabel#label_2,
+QLabel#label_4,
+QLabel#label_10,
+QLabel#label_3 {
+    font-size: 20px;
+}
+
+QLabel#plannerSelectionLabel {
+    font-size: 20px;
+}
+
+/* Second to "Plan laden": same height, quieter type. */
+QPushButton#deselectRobFile {
+    font-size: 23px;
+}
+
+QLabel#planListEmptyLabel {
+    font-size: 23px;
+}
+
+QTableView {
+    font-size: 20px;
+    gridline-color: #d5dae2;
+    selection-background-color: #1d2f5e;
+    selection-color: #ffffff;
+}
+
+QHeaderView::section {
+    min-height: 34px;
+    padding: 0 6px;
+    font-size: 17px;
+    font-weight: 600;
+    color: #4f5b6d;
+    background: #eceff3;
+    border: none;
+    border-right: 1px solid #d5dae2;
+    border-bottom: 1px solid #d5dae2;
+}
+
+QScrollBar:vertical {
+    width: 30px;
+    margin: 0;
+    background: #eceff3;
+    border: none;
+}
+
+QScrollBar:horizontal {
+    height: 30px;
+    margin: 0;
+    background: #eceff3;
+    border: none;
+}
+
+QScrollBar::handle:vertical {
+    min-height: 60px;
+    margin: 4px;
+    background: #9aa5b4;
+    border-radius: 4px;
+}
+
+QScrollBar::handle:horizontal {
+    min-width: 60px;
+    margin: 4px;
+    background: #9aa5b4;
+    border-radius: 4px;
+}
+
+QScrollBar::handle:pressed {
+    background: #1d2f5e;
+}
+
+QScrollBar::add-line,
+QScrollBar::sub-line {
+    width: 0;
+    height: 0;
+}
+
+QScrollBar::add-page,
+QScrollBar::sub-page {
+    background: none;
+}
+
+/* === Tabs (second level, on the page below the navy band) === */
+
+QTabWidget::pane {
+    border: none;
+    border-top: 1px solid #c3cad5;
+}
+
+QTabBar::tab {
+    min-height: 48px;
+    min-width: 96px;
+    padding: 0 22px;
+    font-size: 23px;
+    color: #4f5b6d;
+    background: transparent;
+    border: none;
+    border-bottom: 4px solid transparent;
+}
+
+QTabBar::tab:selected {
+    color: #1d2f5e;
+    font-weight: bold;
+    border-bottom: 4px solid #1d2f5e;
+}
+
+QTabBar::tab:disabled {
+    color: #a3acb9;
+}
+
+QGroupBox {
+    margin-top: 14px;
+    padding: 18px 10px 10px 10px;
+    font-size: 23px;
+    font-weight: 600;
+    background: #ffffff;
+    border: 1px solid #d5dae2;
+    border-radius: 8px;
+}
+
+QGroupBox::title {
+    subcontrol-origin: margin;
+    subcontrol-position: top left;
+    left: 12px;
+    padding: 0 6px;
+    color: #1d2f5e;
+}
+
+/* === Dialogs === */
+
+/* A dialog is a white sheet with a navy edge: it has no shadow to lift it
+   off the page, and the panel's window manager may not draw a frame. */
+QDialog {
+    background: #ffffff;
+    border: 2px solid #1d2f5e;
+}
+
+QMessageBox QLabel,
+QInputDialog QLabel {
+    font-size: 23px;
+}
+
+QMessageBox QLabel#qt_msgbox_label {
+    min-width: 380px;
+}
+
+QMessageBox QPushButton,
+QInputDialog QPushButton,
+QDialogButtonBox QPushButton {
+    min-width: 110px;
+}
+
+/* Yes/no question (Theme::confirm): one sentence, two large answers. */
+QMessageBox#confirmDialog QLabel#qt_msgbox_label {
+    font-size: 28px;
+    font-weight: 600;
+}
+
+QMessageBox#confirmDialog QPushButton {
+    min-width: 170px;
+}
+
+/* === Dense admin editors (settings > Datenbank) === */
+
+QWidget[density="compact"] QLineEdit,
+QWidget[density="compact"] QAbstractSpinBox,
+QWidget[density="compact"] QComboBox {
+    min-height: 36px;
+    font-size: 20px;
+    padding: 0 6px;
+}
+
+QWidget[density="compact"] QAbstractSpinBox {
+    padding-right: 80px;
+}
+
+QWidget[density="compact"] QAbstractSpinBox::up-button,
+QWidget[density="compact"] QAbstractSpinBox::down-button {
+    width: 34px;
+    height: 30px;
+}
+
+QWidget[density="compact"] QAbstractSpinBox::up-button {
+    right: 3px;
+}
+
+QWidget[density="compact"] QAbstractSpinBox::down-button {
+    right: 39px;
+}
+
+QWidget[density="compact"] QLabel {
+    font-size: 17px;
+}
+
+QWidget[density="compact"] QPushButton {
+    min-height: 44px;
+    padding: 0 12px;
+    font-size: 20px;
+}
+
+QWidget[density="compact"] QCheckBox {
+    font-size: 20px;
+}
+
+QWidget[density="compact"] QTabBar::tab {
+    min-height: 40px;
+    font-size: 20px;
+    padding: 0 16px;
+}
+
+QWidget[density="compact"] QListView {
+    font-size: 20px;
+}
+
+QWidget[density="compact"] QListView::item {
+    min-height: 40px;
+}
