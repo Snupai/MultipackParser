@@ -245,7 +245,7 @@ StoreOutcome PlannerStore::storeRob(const FinalEntry& entry, const QByteArray& b
     // Replace any earlier rows for this id (savePaletteData keeps a row whose
     // timestamp is not older, which would hide re-fetched bytes).
     (void)m_database->deletePalette(paletteData.metadata.fileName);
-    if (m_database->savePaletteData(paletteData) == database::SaveResult::Error) {
+    if (m_database->writePaletteData(paletteData) == database::SaveResult::Error) {
         return fail(StoreOutcome::DatabaseError, QStringLiteral("Speichern fehlgeschlagen"));
     }
 

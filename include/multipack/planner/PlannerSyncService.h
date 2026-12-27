@@ -25,6 +25,7 @@
 #include "multipack/planner/SyncBackoff.h"
 
 #include <QDateTime>
+#include <QDeadlineTimer>
 #include <QHash>
 #include <QPair>
 #include <QObject>
@@ -201,6 +202,7 @@ private:
     bool m_configured = false;
     QSslConfiguration m_sslConfig;
     SyncBackoff m_backoff;
+    QDeadlineTimer m_retryDeadline;  ///< Applies to every request using this device token.
     ConnectionState m_state = ConnectionState::NotConfigured;
     bool m_cycleRunning = false;
     bool m_autoSchedule = true;

@@ -35,6 +35,7 @@
 #include <QMessageBox>
 #include <QPushButton>
 #include <QTabWidget>
+#include <QStorageInfo>
 #include <QTimer>
 #include <QVBoxLayout>
 
@@ -299,13 +300,14 @@ void MainWindow::updatePlannerConnectionState()
 {
     const bool configured = m_plannerSync && m_plannerSync->isConfigured();
     if (m_plannerPanel) {
-        m_plannerPanel->setVisible(configured);
+        m_plannerPanel->setVisible(configured || (m_plannerSync && !m_plannerSync->store().finals().isEmpty()));
     }
     if (m_plannerQrBox) {
         m_plannerQrBox->setVisible(configured);
     }
     updatePlannerSettingsTab();
     if (!configured) {
+        if (m_plannerStateLabel) m_plannerStateLabel->setText(tr("Offline - lokale Kopien"));
         return;
     }
 
@@ -734,7 +736,16 @@ void MainWindow::onPlannerImportClicked()
     QString usbDir = m_usbMonitor ? m_usbMonitor->getUsbPath() : m_settings->usbPath();
     usbDir = resolveAgainstWorkingDir(usbDir);
 
-    const QStringList files = planner::findConfigFiles(usbDir);
+    QStringList files = planner::findConfigFiles(usbDir);
+    // The supervised HMI copies only .rob files. Read credentials directly from the stick.
+    for (const auto& volume : QStorageInfo::mountedVolumes()) {
+        const auto root = volume.rootPath();
+        if (volume.isReady() && (root.startsWith("/media/") || root.startsWith("/run/media/")
+                                 || root.startsWith("/mnt/"))) {
+            files.append(planner::findConfigFiles(root));
+        }
+    }
+    files.removeDuplicates();
     if (files.isEmpty()) {
         QMessageBox::warning(this, QStringLiteral("Planer-Konfiguration"),
                              QStringLiteral("Keine Konfigurationsdatei (hmi-*.json) auf dem USB-Stick gefunden:\n%1")
@@ -746,7 +757,7 @@ void MainWindow::onPlannerImportClicked()
     if (files.size() > 1) {
         QStringList names;
         for (const QString& file : files) {
-            names.append(QFileInfo(file).fileName());
+            names.append(file);
         }
         bool ok = false;
         const QString name = QInputDialog::getItem(this, QStringLiteral("Planer-Konfiguration"),
@@ -764,8 +775,10 @@ void MainWindow::onPlannerImportClicked()
         return;
     }
 
+    const auto previous = planner::loadFromSettings(*m_settings);
     planner::storeInSettings(*m_settings, result.config);
     if (!m_settings->save()) {
+        planner::storeInSettings(*m_settings, previous);
         QMessageBox::warning(this, QStringLiteral("Planer-Konfiguration"),
                              QStringLiteral("Einstellungen konnten nicht gespeichert werden."));
         return;
@@ -793,9 +806,12 @@ void MainWindow::onPlannerRemoveClicked()
     if (answer != QMessageBox::Yes) {
         return;
     }
+    const auto previous = planner::loadFromSettings(*m_settings);
     planner::clearFromSettings(*m_settings);
     if (!m_settings->save()) {
-        qWarning() << "Planner: settings could not be saved after removing the configuration";
+        planner::storeInSettings(*m_settings, previous);
+        QMessageBox::warning(this, tr("Planer-Konfiguration"), tr("Konfiguration konnte nicht entfernt werden."));
+        return;
     }
     m_plannerSync->setConfig(planner::PlannerConfig(), QDir::currentPath());
     closeProposalDialog();

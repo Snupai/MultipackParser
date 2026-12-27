@@ -1164,22 +1164,30 @@ void MainWindow::showExperimental()
 
 void MainWindow::onLoadPaletteClicked()
 {
-    hidePalettePlanCompletionPopup();
-
     QString fileName = ui->EingabePallettenplan->text().trimmed();
     if (fileName.isEmpty()) {
         showMessage("Bitte Palletierplan eingeben");
         return;
     }
 
+    const auto permission = currentSwitchPermission();
+    if (permission == planner::SwitchPermission::ProgramRunning) {
+        showMessage(switchPermissionText(permission));
+        return;
+    }
     qDebug() << "Loading palette:" << fileName;
 
     if (m_database) {
         auto data = m_database->loadPaletteData(fileName);
         if (data.has_value()) {
+            if (data->metadata.fileName.startsWith("planner:", Qt::CaseInsensitive)) {
+                showMessage(tr("Bitte den Plan aus der Planerliste laden."));
+                return;
+            }
             applyLoadedPalette(*data, paletteDisplayName(data->metadata.fileName));
         } else {
             showMessage("Palletierplan nicht gefunden: " + fileName);
+            updatePalettePlanCompletionPopup(fileName);
         }
     }
 }
@@ -1190,6 +1198,7 @@ void MainWindow::applyLoadedPalette(const database::PaletteData& data, const QSt
         m_state->applyPaletteData(data);
     }
 
+    hidePalettePlanCompletionPopup();
     m_currentPaletteFile = data.metadata.fileName;
     m_paletteLoaded = true;
     m_packageLength = data.packageDimensions.length;

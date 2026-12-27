@@ -113,6 +113,7 @@ private slots:
     void notAuthorizedStopsForFiveMinutes();
     void storageDisabledCountsAsNotAuthorized();
     void rateLimitHonoursRetryAfter();
+    void statusRateLimitBlocksAllRequests();
     void serverErrorsBackOffAndRecover();
     void offlineKeepsLocalCopies();
     void proposalDownloadsUnknownFinalFirst();
@@ -346,6 +347,31 @@ void PlannerSyncTest::rateLimitHonoursRetryAfter()
     startService(configFor(m_server->serverPort()));
     QCOMPARE(m_service->nextDelayMs(), qint64(7'000));
     QVERIFY(m_service->state() != PlannerSyncService::ConnectionState::Online);
+}
+
+void PlannerSyncTest::statusRateLimitBlocksAllRequests()
+{
+    m_server->setHandler([](const FakePlannerServer::Request& r) {
+        if (r.path.endsWith("/status")) {
+            auto reply = FakePlannerServer::Reply::empty(429);
+            reply.header("Retry-After", "120");
+            return reply;
+        }
+        if (r.path.endsWith("/finals")) return FakePlannerServer::Reply::json(200, finalsBody({}));
+        return FakePlannerServer::Reply::empty(204);
+    });
+    startService(configFor(m_server->serverPort()));
+    QTRY_COMPARE(m_service->nextDelayMs(), qint64(120000));
+    const auto requests = m_server->requests.size();
+    m_service->setActivePlan(kFinalA);
+    m_service->pollNow();
+    QSignalSpy answered(m_service.get(), &PlannerSyncService::proposalAnswered);
+    m_service->answerProposal(kProposal, true);
+    QTRY_COMPARE(answered.size(), 1);
+    QCOMPARE(answered.first().at(2).value<PlannerSyncService::AnswerOutcome>(),
+             PlannerSyncService::AnswerOutcome::NotDelivered);
+    QTest::qWait(100);
+    QCOMPARE(m_server->requests.size(), requests);
 }
 
 void PlannerSyncTest::serverErrorsBackOffAndRecover()
@@ -750,6 +776,12 @@ void PlannerSyncTest::proposalAcceptSwitchesOnlyAfterConfirmation()
     QVERIFY(f.dialog());
     QVERIFY(f.activeFile().isEmpty());
 
+    answerStatus = 200;
+    QTest::mouseClick(accept, Qt::LeftButton);
+    QVERIFY(answered.wait(10000));
+    QVERIFY(f.dialog());
+    QVERIFY(f.activeFile().isEmpty());
+
     // Delivered (204): switch, then report the new active plan.
     answerStatus = 204;
     const int statusBefore = m_server->requestsFor("POST", "/api/hmi/v1/status").size();
@@ -843,6 +875,16 @@ void PlannerSyncTest::manualLoadBlockedWhileProgramRuns()
     list->setCurrentRow(0);
     QVERIFY(load->isEnabled());
 
+    auto* input = f.window->findChild<QLineEdit*>("EingabePallettenplan");
+    auto* direct = f.window->findChild<QPushButton*>("LadePallettenplan");
+    QVERIFY(input && direct);
+    input->setText("planner:" + kFinalA);
+    for (auto state : {multipack::robot::ProgramState::Playing, multipack::robot::ProgramState::Paused}) {
+        f.robot(state);
+        direct->click();
+        QVERIFY(f.activeFile().isEmpty());
+    }
+
     // Program running (or paused): neither the button nor a double-click switches.
     f.robot(multipack::robot::ProgramState::Playing);
     QTest::mouseClick(load, Qt::LeftButton);
@@ -851,6 +893,12 @@ void PlannerSyncTest::manualLoadBlockedWhileProgramRuns()
     f.robot(multipack::robot::ProgramState::Paused);
     QTest::mouseClick(load, Qt::LeftButton);
     QVERIFY(f.activeFile().isEmpty());
+
+    f.service.setConfig({}, f.dir.path());
+    QVERIFY(!f.window->findChild<QWidget*>("plannerPanel")->isHidden());
+    QVERIFY(f.window->findChild<QWidget*>("plannerQrBox")->isHidden());
+    QCOMPARE(f.database.savePaletteData(testhelpers::makeSamplePaletteData(
+                 multipack::planner::plannerPaletteFileName(kFinalA))), multipack::database::SaveResult::Error);
 
     // Stopped: the operator's load switches.
     f.robot(multipack::robot::ProgramState::Stopped);

@@ -246,6 +246,12 @@ void DatabaseManager::runMigrations()
 
 SaveResult DatabaseManager::savePaletteData(const PaletteData& data)
 {
+    if (data.metadata.fileName.startsWith("planner:", Qt::CaseInsensitive)) return SaveResult::Error;
+    return writePaletteData(data);
+}
+
+SaveResult DatabaseManager::writePaletteData(const PaletteData& data)
+{
     if (!m_open) {
         qWarning() << "Database not open";
         return SaveResult::Error;
