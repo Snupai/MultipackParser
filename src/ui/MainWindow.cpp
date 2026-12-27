@@ -185,6 +185,9 @@ MainWindow::MainWindow(QWidget* parent)
 
 MainWindow::~MainWindow()
 {
+    // QWidget teardown can move focus after the MainWindow slots are gone.
+    disconnect(ui->EingabePallettenplan, &QLineEdit::editingFinished,
+               this, &MainWindow::hidePalettePlanCompletionPopup);
     stopRobotStatusMonitor();
     delete ui;
     qDebug() << "MainWindow - destroyed";
