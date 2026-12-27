@@ -14,6 +14,7 @@
 #include <optional>
 
 namespace multipack {
+namespace planner { class PlannerStore; }
 namespace database {
 
 /**
@@ -132,6 +133,12 @@ public:
     [[nodiscard]] bool isOpen() const;
 
     /**
+     * @brief Underlying connection (for modules that keep their own tables
+     *        in the same database file, e.g. the planner sync store)
+     */
+    [[nodiscard]] QSqlDatabase connection() const { return m_db; }
+
+    /**
      * @brief Create database tables if they don't exist
      * @return true on success
      */
@@ -210,6 +217,8 @@ signals:
     void dataChanged();
 
 private:
+    friend class planner::PlannerStore;
+    SaveResult writePaletteData(const PaletteData& data);
     /**
      * @brief Get metadata ID for a file
      */
